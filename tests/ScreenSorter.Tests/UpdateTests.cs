@@ -639,6 +639,33 @@ public sealed class UpdateServiceTests : IDisposable
         var waiting = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
         Assert.Contains("99.0.0", waiting.Detail);
         Assert.Contains("idle", waiting.Detail);
+        Assert.DoesNotContain("waits now", waiting.Detail);
+
+        _system.Fullscreen = true;
+        var fullscreenAware = Service(skipFullscreen: true);
+        await fullscreenAware.CheckOnceAsync(CancellationToken.None);
+        var held = await new UpdateProbe(fullscreenAware, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: a fullscreen app is in front.", held.Detail);
+        _system.Fullscreen = false;
+
+        _system.SinceInput = TimeSpan.FromMinutes(1);
+        var recent = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: you used the keyboard or mouse 1 min ago.", recent.Detail);
+        _system.SinceInput = TimeSpan.FromHours(1);
+
+        _system.Gpu = 95;
+        var gpu = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.DoesNotContain("waits now", gpu.Detail);
+        _system.Gpu = 0;
+
+        _activity.Pause();
+        var paused = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: sorting is paused.", paused.Detail);
+        _activity.Resume();
+
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+        var queued = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: screenshots are still waiting to be sorted.", queued.Detail);
 
         var offService = Service(enabled: false);
         await offService.CheckNowAsync(CancellationToken.None);

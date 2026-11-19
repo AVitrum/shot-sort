@@ -44,7 +44,7 @@ This app moves and renames files in your screenshots folder, **including screens
 
 Right-click the tray icon for Pause/Resume, Sort now (process waiting files without waiting for idle), the review and screenshots folders, History, Status, How it works, Settings and Exit. Double-click it for Settings.
 
-**Status** shows whether LM Studio is running, how many examples were learned, and how many screenshots wait and why. If something stops while it is needed, a notification tells you once.
+**Status** shows whether LM Studio is running, how many examples were learned, and how many screenshots wait and why (recent keyboard or mouse input, a fullscreen app, a busy GPU or a pause). A downloaded update that has not installed yet says why too: it waits for the same things, and for waiting screenshots, but not for the GPU. If something stops while it is needed, a notification tells you once.
 
 **History** lists where each screenshot went and why, with a preview. You can undo the app's move, which puts the file back and leaves it alone until you move it yourself, or send it to another folder, which teaches the app just like dragging it. **Accuracy** counts how often you moved what each stage placed, and which folders get mixed up most.
 

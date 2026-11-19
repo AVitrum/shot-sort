@@ -188,8 +188,8 @@ public class SortingProbeTests
     private readonly VisionQueue _queue = new();
     private readonly SortActivity _activity = new();
 
-    private SortingProbe Probe(TimeSpan sinceInput) => new(_queue, _activity,
-        new IdleDetector(new Activity(sinceInput), Opt(new IdleOptions { NoInputMinutes = 5, SkipWhenFullscreen = false })));
+    private SortingProbe Probe(TimeSpan sinceInput, bool fullscreen = false, int gpu = 0) => new(_queue, _activity,
+        new IdleDetector(new Activity(sinceInput, fullscreen, gpu), Opt(new IdleOptions { NoInputMinutes = 5, MaxGpuUtilPercent = 20, SkipWhenFullscreen = true })));
 
     private Task<ServiceCheck> Check() => Probe(TimeSpan.FromHours(1)).CheckAsync(CancellationToken.None);
 
@@ -228,7 +228,60 @@ public class SortingProbeTests
 
         Assert.Equal(ServiceState.Waiting, check.State);
         Assert.Contains("2 screenshots", check.Detail);
-        Assert.Contains("input", check.Detail);
+        Assert.Contains("keyboard or mouse", check.Detail);
+    }
+
+    [Fact]
+    public async Task FilesWaiting_NameTheReasonInPlainWords()
+    {
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+
+        var recent = await Probe(TimeSpan.FromMinutes(1.5)).CheckAsync(CancellationToken.None);
+        var fullscreen = await Probe(TimeSpan.FromHours(1), fullscreen: true).CheckAsync(CancellationToken.None);
+        var gpu = await Probe(TimeSpan.FromHours(1), gpu: 90).CheckAsync(CancellationToken.None);
+
+        Assert.Contains("you used the keyboard or mouse 1.5 min ago", recent.Detail);
+        Assert.Contains("a fullscreen app is in front", fullscreen.Detail);
+        Assert.Contains("the GPU is busy (90%)", gpu.Detail);
+    }
+
+    [Fact]
+    public async Task ReasonClears_WhenItStopsApplying()
+    {
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+
+        var busy = await Probe(TimeSpan.FromHours(1), fullscreen: true).CheckAsync(CancellationToken.None);
+        var free = await Probe(TimeSpan.FromHours(1)).CheckAsync(CancellationToken.None);
+
+        Assert.Equal(ServiceState.Waiting, busy.State);
+        Assert.Equal(ServiceState.Ok, free.State);
+        Assert.DoesNotContain("not idle", free.Detail);
+    }
+
+    [Fact]
+    public async Task GpuLoad_IsNotAReason_WhileABatchRuns()
+    {
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+        var probe = Probe(TimeSpan.FromHours(1), gpu: 90);
+
+        _activity.IsBatchRunning = true;
+        var inBatch = await probe.CheckAsync(CancellationToken.None);
+        _activity.IsBatchRunning = false;
+        var between = await probe.CheckAsync(CancellationToken.None);
+
+        Assert.Equal(ServiceState.Ok, inBatch.State);
+        Assert.Equal(ServiceState.Waiting, between.State);
+    }
+
+    [Fact]
+    public async Task Paused_WithFilesWaiting_SaysSoAndCountsThem()
+    {
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+        _activity.Pause();
+
+        var check = await Check();
+
+        Assert.Contains("Paused. 1 screenshot waits", check.Detail);
     }
 
     [Fact]
@@ -239,12 +292,38 @@ public class SortingProbeTests
         Assert.Equal(ServiceState.Ok, (await Check()).State);
     }
 
-    private sealed class Activity(TimeSpan sinceInput) : ISystemActivity
+    private sealed class Activity(TimeSpan sinceInput, bool fullscreen = false, int gpu = 0) : ISystemActivity
     {
         public TimeSpan TimeSinceLastInput() => sinceInput;
-        public bool IsFullscreenAppFocused() => false;
-        public int? GpuUtilizationPercent() => 0;
+        public bool IsFullscreenAppFocused() => fullscreen;
+        public int? GpuUtilizationPercent() => gpu;
     }
+}
+
+public class WaitTextTests
+{
+    [Theory]
+    [InlineData("fullscreen app", "a fullscreen app is in front")]
+    [InlineData("input 1.5 min ago", "you used the keyboard or mouse 1.5 min ago")]
+    [InlineData("input 0 min ago", "you used the keyboard or mouse 0 min ago")]
+    [InlineData("GPU 85%", "the GPU is busy (85%)")]
+    [InlineData("sorting stopped", "sorting is paused")]
+    [InlineData("files waiting", "screenshots are still waiting to be sorted")]
+    [InlineData("something new", "something new")]
+    public void Phrase_IsPlain(string reason, string expected) => Assert.Equal(expected, WaitText.Phrase(reason));
+
+    [Fact]
+    public void FilesWaiting_CountsAndNamesTheReason() =>
+        Assert.Equal("2 screenshots wait for the vision model. The PC is not idle: a fullscreen app is in front.",
+            WaitText.FilesWaiting("2 screenshots wait", "fullscreen app"));
+
+    [Fact]
+    public void UpdateReady_AtAGoodMoment_AddsNothing() =>
+        Assert.Equal("Version 1.2.3 is ready and installs when the PC is idle, or now with Install and restart.", WaitText.UpdateReady("1.2.3", null));
+
+    [Fact]
+    public void UpdateReady_NamesWhyItWaits() =>
+        Assert.EndsWith("It waits now: sorting is paused.", WaitText.UpdateReady("1.2.3", "sorting stopped"));
 }
 
 public class WatchFolderProbeTests
