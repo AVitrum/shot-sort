@@ -31,6 +31,71 @@ Check 'queue count shows in the LM Studio row' (Wait-Until { Find-Named $win 'No
 Save-Shot $win 'status-waiting.png'
 Stop-App
 
+# Why a file waits: fullscreen app, pause and recent input, each shown while it applies and gone after. Status:CheckSeconds
+# is short so the page follows quickly. The busy GPU reason (a runner has no NVIDIA driver to read) and the update
+# reasons (an update needs an installed copy) are covered by the unit tests only.
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -Namespace Native -Name Win -MemberDefinition @'
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+'@
+$root = New-Sandbox 'status-why'
+New-Item -ItemType File "$root\data\guide-seen" | Out-Null
+New-Png "$root\shots\noise.png" 0 -Noise
+# Input and GPU never count in this run (0 minutes, 101 percent), so whoever uses the PC cannot disturb the other reasons.
+$p = Start-App $root @('--Status:CheckSeconds=2', '--Idle:NoInputMinutes=0', '--Idle:MaxGpuUtilPercent=101', '--Ui:OpenActivityOnStart=true')
+$win = Find-Window $p.Id 'ScreenSorter activity'
+$idleText = 'Running. 1 screenshot waits for the vision model.'
+$notIdle = '1 screenshot waits for the vision model. The PC is not idle: '
+Check 'no reason shown while the PC is idle' (Wait-Until { Find-Named $win $idleText } 40)
+
+# A borderless window over the whole screen, in front, counts as a fullscreen app.
+$full = New-Object Windows.Forms.Form
+$full.FormBorderStyle = 'None'; $full.StartPosition = 'Manual'; $full.TopMost = $true
+$full.Bounds = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+Send-Input
+$full.Show(); [void][Native.Win]::SetForegroundWindow($full.Handle)
+Check 'the test window is in front' (Wait-Until { [Windows.Forms.Application]::DoEvents(); [Native.Win]::GetForegroundWindow() -eq $full.Handle } 5)
+Check 'fullscreen app shows' (Wait-Until { [Windows.Forms.Application]::DoEvents(); Find-Named $win ($notIdle + 'a fullscreen app is in front.') } 40)
+Save-Shot $win 'status-fullscreen.png'
+$full.Close(); $full.Dispose()
+Check 'fullscreen app clears' (Wait-Until { Find-Named $win $idleText } 40)
+
+# Paused from the tray: the row says so and counts the file.
+Pick $p.Id 'Pause'
+Check 'paused shows' (Wait-Until { Find-Named $win 'Paused. 1 screenshot waits for the vision model.' } 15)
+Check 'paused explains how to resume' ($null -ne (Find-Named $win 'Choose Resume from the tray menu.'))
+Save-Shot $win 'status-paused.png'
+Pick $p.Id 'Resume'
+Check 'paused clears' (Wait-Until { Find-Named $win $idleText } 40)
+Stop-App
+
+# Recent input: this script is the input. The reason clears once the session has been quiet for the short limit; if
+# someone else keeps using the PC it cannot clear, and that part is skipped.
+Add-Type -Namespace Native -Name Idle -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
+[DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref LASTINPUTINFO i);
+'@
+function Get-QuietSeconds {
+    $i = New-Object Native.Idle+LASTINPUTINFO
+    $i.cbSize = [Runtime.InteropServices.Marshal]::SizeOf($i)
+    [void][Native.Idle]::GetLastInputInfo([ref]$i)
+    return ([Environment]::TickCount - [int]$i.dwTime) / 1000
+}
+$root = New-Sandbox 'status-input'
+New-Item -ItemType File "$root\data\guide-seen" | Out-Null
+New-Png "$root\shots\noise.png" 0 -Noise
+$p = Start-App $root @('--Status:CheckSeconds=2', '--Idle:NoInputMinutes=0.1', '--Idle:MaxGpuUtilPercent=101', '--Ui:OpenActivityOnStart=true')
+$win = Find-Window $p.Id 'ScreenSorter activity'
+Send-Input
+Check 'recent input shows' (Wait-Until { Send-Input; Find-NamedStarting $win ($notIdle + 'you used the keyboard or mouse') } 40)
+if (Wait-Until { (Get-QuietSeconds) -gt 8 } 60) {
+    Check 'recent input clears' (Wait-Until { Find-Named $win $idleText } 20)
+} else {
+    Write-Output 'skip recent input clears: the PC is in use by someone else'
+}
+Stop-App
+
 if ($Live) {
     $root = New-Sandbox 'status-live'
     New-Item -ItemType File "$root\data\guide-seen" | Out-Null

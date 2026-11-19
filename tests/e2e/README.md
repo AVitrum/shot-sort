@@ -23,7 +23,7 @@ Each script prints `ok` or `FAIL` per check and exits with the number of failure
 | `hold.ps1` | First-run guide holds sorting until it closes; settings from the guide | build |
 | `history.ps1` | History page, undo, the undone file is left alone across a restart; Accuracy page | build |
 | `privacy.ps1` | Old logs deleted, window titles erased, privacy settings validated and saved | build |
-| `status.ps1 [-Live]` | Status page with LM Studio down and a waiting file; `-Live` reads a running LM Studio | build |
+| `status.ps1 [-Live]` | Status page with LM Studio down and a waiting file, and why it waits (fullscreen app, pause, recent input); `-Live` reads a running LM Studio | build |
 | `tray.ps1` | Every tray menu item, double-click, pause, Sort now, Exit | build |
 | `store.ps1 [-ModelPath]` | CLIP examples: learn, relabel, rebuild from the log, sort by example, forget | build, CLIP model |
 | `installed-run.ps1` | Self-contained publish starts and sorts | SDK |
