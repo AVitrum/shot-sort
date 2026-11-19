@@ -34,6 +34,13 @@ public sealed class VisionWorker(
     private readonly SemaphoreSlim _wake = new(0, 1);
     private volatile bool _force;
 
+    // Mirrored to SortActivity so the Status page reads the GPU the same way this worker does.
+    private bool InBatch
+    {
+        get => activity.IsBatchRunning;
+        set => activity.IsBatchRunning = value;
+    }
+
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -56,13 +63,13 @@ public sealed class VisionWorker(
         finally
         {
             activity.SortNowRequested -= OnSortNow;
+            InBatch = false;
             await vision.ReleaseModelAsync(CancellationToken.None);
         }
     }
 
     private async Task RunAsync(CancellationToken ct)
     {
-        var inBatch = false;
         var lastReason = "";
         // Once per failure: a server that started but still fails must not turn into a tight loop.
         var startTried = false;
@@ -73,20 +80,20 @@ public sealed class VisionWorker(
             await queue.WaitForItemAsync(ct);
             if (activity.IsStopped)
             {
-                inBatch = false;
+                InBatch = false;
                 await vision.ReleaseModelAsync(ct);
                 await activity.WaitWhilePausedAsync(ct);
             }
 
             if (!_force)
             {
-                var status = idle.Check(ignoreGpu: inBatch);
+                var status = idle.Check(ignoreGpu: InBatch);
                 if (!status.IsIdle)
                 {
                     if (status.Reason != lastReason)
                         logger.LogInformation("{Count} file(s) waiting for idle: {Reason}", queue.Count, status.Reason);
                     lastReason = status.Reason;
-                    inBatch = false;
+                    InBatch = false;
                     // The user is back: the model must not hold VRAM while files wait for the next idle period.
                     await vision.ReleaseModelAsync(ct);
                     await SleepAsync(TimeSpan.FromSeconds(Math.Max(5, idleOptions.Value.CheckIntervalSeconds)), ct);
@@ -104,7 +111,7 @@ public sealed class VisionWorker(
             catch (VisionUnavailableException ex)
             {
                 queue.Requeue(item);
-                inBatch = false;
+                InBatch = false;
                 if (!startTried)
                 {
                     startTried = true;
@@ -126,7 +133,7 @@ public sealed class VisionWorker(
                 logger.LogError(ex, "Unexpected error on {Path}; it stays where it is until the app restarts", item.Path);
                 if (queue.Count == 0)
                 {
-                    inBatch = false;
+                    InBatch = false;
                     await vision.ReleaseModelAsync(ct);
                 }
                 continue;
@@ -134,7 +141,7 @@ public sealed class VisionWorker(
 
             startTried = false;
             queue.MarkCompleted(item);
-            inBatch = true;
+            InBatch = true;
             if (outcome.Kind == SortOutcomeKind.Sorted) sorted++;
             if (outcome.Kind == SortOutcomeKind.Review) review++;
 
@@ -143,7 +150,7 @@ public sealed class VisionWorker(
                 if (sorted + review > 0)
                     activity.ReportBatch(new BatchSummary(sorted, review));
                 sorted = review = 0;
-                inBatch = false;
+                InBatch = false;
                 _force = false;
                 await vision.ReleaseModelAsync(ct);
             }
