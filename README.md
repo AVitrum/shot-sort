@@ -169,12 +169,13 @@ A build for release needs `Updates:PublicKey` set in `appsettings.json`. Create 
 dotnet run installer/release-key.cs -- new
 ```
 
-Pushing a tag such as `v1.2.3` builds the installer on GitHub and attaches it to a draft release. Read the draft over, then sign and publish it from that machine:
+Pushing a tag such as `v1.2.3` builds the installer on GitHub and attaches it to a draft release. Read the draft over, then sign and publish it from that machine in one step:
 
 ```powershell
-./installer/sign-release.ps1 -Tag v1.2.3
-gh release edit v1.2.3 --draft=false
+./installer/sign-release.ps1 -Tag v1.2.3 -Publish
 ```
+
+`-Publish` downloads the checksum and signature back from the release, checks the signature against the public key and the file name inside the checksum, and only then publishes. If a check fails the release stays a draft. Without `-Publish` the script only signs and uploads; publish later with `gh release edit v1.2.3 --draft=false`. `tests/release/sign-release.ps1` tests this offline with a fake `gh` and a throwaway key.
 
 ## License
 
