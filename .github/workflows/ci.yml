@@ -23,6 +23,10 @@ jobs:
         run: dotnet build ScreenSorter.slnx -c Release -nologo -warnaserror
       - name: Build the release signing tool
         run: dotnet build installer/release-key.cs
+      # Offline: a fake gh and a throwaway key; nothing is signed with the real key or published.
+      - name: Test sign-and-publish script
+        shell: powershell
+        run: ./tests/release/sign-release.ps1
       - name: Test
         run: dotnet test ScreenSorter.slnx -c Release --no-build -nologo --collect "XPlat Code Coverage" --settings tests/coverage.runsettings --results-directory TestResults
       # Report only: coverage never fails the build.
