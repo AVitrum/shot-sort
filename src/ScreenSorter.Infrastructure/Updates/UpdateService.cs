@@ -29,6 +29,7 @@ public sealed class UpdateService(
     // One look at a time: two downloads into the same file would spoil each other.
     private readonly SemaphoreSlim _looking = new(1, 1);
     private volatile Waiting? _waiting;
+    private string? _loggedReason;
 
     /// <summary>
     /// Raised on a background thread, repeatedly until the app exits, with the path of a verified installer, whenever
@@ -121,9 +122,44 @@ public sealed class UpdateService(
     private static UpdateCheckResult Ready(string version) =>
         new(UpdateCheckOutcome.Ready, $"Version {version} is ready to install.", version);
 
-    /// <summary>Whether installing now would go unnoticed.</summary>
-    /// <returns><see langword="true"/> if the PC is idle, sorting runs and nothing waits.</returns>
-    public bool IsGoodMoment() => !activity.IsStopped && queue.Count == 0 && idle.Check().IsIdle;
+    /// <summary>
+    /// Whether installing now would go unnoticed. GPU load is ignored: background GPU work, such as a driver service,
+    /// must not hold an update back forever. A fullscreen app still blocks it, which protects games.
+    /// </summary>
+    /// <returns>
+    /// <see langword="true"/> if sorting runs, nothing waits, and there was no recent input and no fullscreen app.
+    /// </returns>
+    public bool IsGoodMoment() => WaitReason() is null;
+
+    /// <summary>Says what holds an update back right now. Free of side effects.</summary>
+    /// <returns>A short reason such as "sorting stopped" or "fullscreen app", or <see langword="null"/> at a good moment.</returns>
+    public string? WaitReason()
+    {
+        if (activity.IsStopped)
+            return "sorting stopped";
+        if (queue.Count > 0)
+            return "files waiting";
+        var status = idle.Check(ignoreGpu: true);
+        return status.IsIdle ? null : status.Reason;
+    }
+
+    /// <summary>
+    /// Like <see cref="IsGoodMoment"/>, and logs why an update waits once each time the reason changes. A reason that
+    /// only changes in its numbers, such as how long ago the last input was, counts as the same.
+    /// </summary>
+    /// <returns><see langword="true"/> at a good moment.</returns>
+    public bool CheckMoment()
+    {
+        var reason = WaitReason();
+        var key = reason is not null && reason.StartsWith("input", StringComparison.Ordinal) ? "input" : reason;
+        if (key != _loggedReason)
+        {
+            _loggedReason = key;
+            if (reason is not null)
+                logger.LogInformation("Update is ready but waits: {Reason}", reason);
+        }
+        return reason is null;
+    }
 
     /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -146,8 +182,15 @@ public sealed class UpdateService(
                     await TryCheckAsync(stoppingToken);
                     nextLook = time.GetUtcNow() + lookEvery;
                 }
-                if (_waiting is { } waiting && IsGoodMoment())
-                    ReadyToInstall?.Invoke(this, waiting.Setup);
+                if (_waiting is { } waiting)
+                {
+                    if (CheckMoment())
+                        ReadyToInstall?.Invoke(this, waiting.Setup);
+                }
+                else
+                {
+                    _loggedReason = null;
+                }
                 await Task.Delay(offerEvery, time, stoppingToken);
             }
         }
