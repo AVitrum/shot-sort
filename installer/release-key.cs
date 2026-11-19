@@ -3,6 +3,7 @@
 //
 //   dotnet run installer/release-key.cs -- new [--key <path>]
 //   dotnet run installer/release-key.cs -- sign <file.sha256> --public-key <base64> [--key <path>]
+//   dotnet run installer/release-key.cs -- verify <file.sha256> --public-key <base64>
 //
 // The key is an ECDSA P-256 key, encrypted with a passphrase. Keep a copy of the file and the passphrase somewhere safe:
 // without them, installed copies can never update by themselves again. SCREENSORTER_KEY_PASSPHRASE replaces the prompt,
@@ -18,6 +19,7 @@ return args.FirstOrDefault() switch
 {
     "new" => CreateKey(Option("--key") ?? defaultKey),
     "sign" when args.Length > 1 => Sign(args[1], Option("--public-key"), Option("--key") ?? defaultKey),
+    "verify" when args.Length > 1 => Verify(args[1], Option("--public-key")),
     _ => Usage(),
 };
 
@@ -29,8 +31,41 @@ string? Option(string name)
 
 static int Usage()
 {
-    Console.Error.WriteLine("Usage: release-key.cs new [--key <path>] | sign <file.sha256> --public-key <base64> [--key <path>]");
+    Console.Error.WriteLine("Usage: release-key.cs new [--key <path>] | sign <file.sha256> --public-key <base64> [--key <path>] | verify <file.sha256> --public-key <base64>");
     return 2;
+}
+
+// Checks <file>.sig against the file the way the app does: ECDSA P-256 over the exact bytes, signature in base64.
+static int Verify(string checksumFile, string? expectedPublicKey)
+{
+    if (string.IsNullOrWhiteSpace(expectedPublicKey))
+    {
+        Console.Error.WriteLine("--public-key is required.");
+        return 1;
+    }
+    var signatureFile = checksumFile + ".sig";
+    if (!File.Exists(checksumFile) || !File.Exists(signatureFile))
+    {
+        Console.Error.WriteLine($"{checksumFile} and {signatureFile} must both exist.");
+        return 1;
+    }
+
+    try
+    {
+        using var key = ECDsa.Create();
+        key.ImportSubjectPublicKeyInfo(Convert.FromBase64String(expectedPublicKey), out _);
+        var signature = Convert.FromBase64String(File.ReadAllText(signatureFile).Trim());
+        if (key.VerifyData(File.ReadAllBytes(checksumFile), signature, HashAlgorithmName.SHA256))
+        {
+            Console.WriteLine($"Signature is valid: {signatureFile}");
+            return 0;
+        }
+    }
+    catch (Exception ex) when (ex is FormatException or CryptographicException)
+    {
+    }
+    Console.Error.WriteLine($"The signature in {signatureFile} does not match the public key.");
+    return 1;
 }
 
 static int CreateKey(string path)
