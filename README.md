@@ -106,6 +106,16 @@ File paths and the rest of each record stay as long as the log does. They are ho
 
 The app reads window titles, process paths, and Steam and Epic install data. While classifying, it passes the window title to the local model as a hint. Screenshots go only to the LM Studio address in Settings, and that address must be this computer unless you turn on **Allow another computer**; another computer must use https. Its only network traffic outside this machine is the one-time model download and, unless you turn it off, a daily request to GitHub for the latest version and the download of a new one. Those requests carry no screenshots, file names or window titles.
 
+## Troubleshooting
+
+- **Screenshots stay where they are.** Open **Status** from the tray menu: it shows whether LM Studio is running and how many screenshots wait and why. Files that no rule or example can place wait for the vision model, which runs only when the PC is idle. **Sort now** processes waiting files without waiting for idle. Check that the tray menu does not show Resume, which means the app is paused.
+- **Nothing is sorted from my screenshots folder.** Only the watch folders in **Settings** are watched. If Windows saves screenshots elsewhere, add that folder there. Saving restarts the app.
+- **LM Studio is not running or no vision model is loaded.** Download the model named under **Vision model** in Settings and open LM Studio. ScreenSorter starts LM Studio's server with `lms server start` when it needs the model; if that fails, **Status** says so and you must start the server yourself. Also check that the LM Studio address in Settings matches the server's. Without the vision model, files stay put, or go to `_Review` if **Use a vision model** is unticked.
+- **I cannot find the tray icon.** It may be hidden under the **^** arrow in the taskbar.
+- **A file went to the wrong folder.** Open **History** to undo the move or send the file to another folder. Moving it yourself teaches the app.
+- **Windows SmartScreen warns about the installer.** It is not code-signed yet: choose **More info**, then **Run anyway**.
+- **Something else is wrong.** Logs are in `%LOCALAPPDATA%\ScreenSorter\logs`.
+
 ## Current limits
 
 - LM Studio itself is a separate install, and uninstalling ScreenSorter does not remove it.
