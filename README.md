@@ -87,7 +87,7 @@ Screenshots taken while the app was not running have no record of the focused wi
 
 Open **Settings** from the tray menu to change the watch folders, app rules, game aliases, vision categories, thresholds, idle conditions, retention and the LM Studio address, and to turn on **Start with Windows**. Saving restarts the app. Your values go to `%LOCALAPPDATA%\ScreenSorter\settings.json`, layered over the defaults in `src/ScreenSorter.App/appsettings.json`, so a rule you delete stays deleted.
 
-The windows follow your Windows light or dark mode and accent color.
+The windows use a green light or dark palette that follows the Windows "apps use light/dark" setting and switches while the app runs. Text meets a 4.5:1 contrast ratio in both, and keyboard focus is drawn as a green outline.
 
 If a game's exe name differs from its title, add an alias on the **Games** page: `StarRail` and `Honkai Star Rail`.
 
