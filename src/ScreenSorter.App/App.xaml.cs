@@ -110,6 +110,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
+            Log(LogLevel.Critical, ex, "ScreenSorter failed to start");
             MessageBox.Show($"ScreenSorter failed to start:\n{ex.Message}", "ScreenSorter",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             await ExitAsync(restart: false);
@@ -186,6 +187,7 @@ public partial class App : Application
         }
         catch (ObjectDisposedException)
         {
+            // The host is shutting down; there is nowhere left to log to.
         }
     }
 

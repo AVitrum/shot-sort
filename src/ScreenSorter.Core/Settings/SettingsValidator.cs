@@ -116,6 +116,7 @@ public static class SettingsValidator
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
         {
+            // The caller shows this text next to the field, so the error is reported, not lost.
             return "is not a valid path.";
         }
 
