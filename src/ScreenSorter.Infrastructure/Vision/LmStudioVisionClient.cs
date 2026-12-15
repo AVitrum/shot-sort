@@ -93,6 +93,7 @@ public sealed class LmStudioVisionClient(
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // Not a length cut-off we can recognise; the parse step logs the unusable answer.
             return false;
         }
     }

@@ -260,6 +260,7 @@ public partial class ActivityWindow : Window
         }
         catch (Exception ex) when (ex is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
+            // The file was moved, deleted or is not an image; the row simply shows no preview.
             return null;
         }
     }

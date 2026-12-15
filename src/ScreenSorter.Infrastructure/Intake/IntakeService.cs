@@ -51,6 +51,7 @@ public sealed class IntakeService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
         finally
         {
@@ -187,6 +188,7 @@ public sealed class IntakeService(
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            // The quiet period ran out with nothing new queued: the batch is complete.
             return false;
         }
     }

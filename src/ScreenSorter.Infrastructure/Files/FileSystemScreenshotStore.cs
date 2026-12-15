@@ -65,6 +65,7 @@ public sealed class FileSystemScreenshotStore(IOptions<IntakeOptions> options, T
             }
             catch (IOException) when (File.Exists(target) && n <= MaxCollisionSuffix)
             {
+                // The name is taken; try the next numbered suffix.
                 target = SortedPathBuilder.WithSuffix(desiredTarget, n);
             }
         }
@@ -79,10 +80,12 @@ public sealed class FileSystemScreenshotStore(IOptions<IntakeOptions> options, T
         }
         catch (IOException)
         {
+            // Still locked by the writer (or gone); the caller asks again later.
             return false;
         }
         catch (UnauthorizedAccessException)
         {
+            // Not readable yet; the caller asks again later.
             return false;
         }
     }

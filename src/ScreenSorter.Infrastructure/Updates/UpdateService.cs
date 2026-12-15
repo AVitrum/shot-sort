@@ -196,6 +196,7 @@ public sealed class UpdateService(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
     }
 

@@ -84,6 +84,7 @@ public sealed class LmsServerStarter(IOptions<LmStudioOptions> options, ILogger<
         }
         catch (SocketException)
         {
+            // Nothing accepts connections on the port.
             return false;
         }
     }

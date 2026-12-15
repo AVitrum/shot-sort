@@ -53,6 +53,7 @@ public sealed class PrivacyMaintenance(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
     }
 

@@ -67,6 +67,7 @@ public sealed class StatusMonitor(IEnumerable<IServiceProbe> probes, IOptions<St
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
     }
 

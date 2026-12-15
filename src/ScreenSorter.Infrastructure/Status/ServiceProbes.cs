@@ -73,6 +73,7 @@ public sealed class LmStudioProbe(HttpClient http, VisionQueue queue, IVisionSer
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException
                                    || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
+            // An unreachable server is the state being reported, so the check result carries it; no log every poll.
             if (starter.CanStart && !starter.LastStartFailed)
             {
                 return new ServiceCheck(Name, ServiceState.Waiting,
@@ -95,6 +96,7 @@ public sealed class LmStudioProbe(HttpClient http, VisionQueue queue, IVisionSer
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
+            // Unexpected shape: report "unknown" rather than a wrong answer.
             return null;
         }
     }
@@ -115,6 +117,7 @@ public sealed class ExampleStoreProbe(IExampleStore store) : IServiceProbe
         }
         catch (ExamplesUnavailableException)
         {
+            // The check result tells the user; logging on every poll would flood the log.
             return new ServiceCheck(Name, ServiceState.Problem,
                 "The database cannot be read. Sorting goes on, but examples are not used and files you move are learned later.",
                 "Restart the app. If this stays, check that the disk with your user profile has free space.",
