@@ -25,6 +25,11 @@
     <Content Include="..\..\src\ScreenSorter.App\appsettings.json" Link="EndToEnd\appsettings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <!-- The palette tests read the theme dictionaries as plain XML. -->
+  <ItemGroup>
+    <Content Include="..\..\src\ScreenSorter.App\Themes\*.xaml" Link="Themes\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScreenSorter.Core\ScreenSorter.Core.csproj" />
     <ProjectReference Include="..\..\src\ScreenSorter.Infrastructure\ScreenSorter.Infrastructure.csproj" />

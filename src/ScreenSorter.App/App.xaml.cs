@@ -26,7 +26,10 @@ public partial class App : Application
 {
     // Long enough for an instance that is restarting itself to finish shutting down.
     private static readonly TimeSpan SingleInstanceWait = TimeSpan.FromSeconds(10);
+    private const string WindowStyleKey = "AppWindow";
     private readonly RunAtLoginRegistration _runAtLogin = new();
+    private readonly ThemeService _theme = new();
+    private ResourceDictionary? _palette;
     private string[] _args = [];
     private Mutex? _singleInstance;
     private IHost? _host;
@@ -43,6 +46,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         _args = e.Args;
+        StartTheming();
         DispatcherUnhandledException += OnWindowError;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             Log(LogLevel.Critical, args.ExceptionObject as Exception, "Unhandled exception; the app ends");
@@ -109,6 +113,32 @@ public partial class App : Application
                 MessageBoxButton.OK, MessageBoxImage.Error);
             await ExitAsync(restart: false);
         }
+    }
+
+    // The palette dictionary goes first so the shared styles, merged after it, resolve their brushes from it.
+    private void StartTheming()
+    {
+        ApplyPalette(_theme.Load());
+        _theme.Changed += (_, theme) => Dispatcher.BeginInvoke(() => ApplyPalette(theme));
+        _theme.Watch();
+        // A window's own subclass type never matches an implicit style, so the shared window style is applied here.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnWindowLoaded));
+    }
+
+    private void ApplyPalette(AppTheme theme)
+    {
+        var next = new ResourceDictionary { Source = new Uri($"Themes/{theme}.xaml", UriKind.Relative) };
+        var merged = Resources.MergedDictionaries;
+        if (_palette is not null)
+            merged.Remove(_palette);
+        merged.Insert(0, next);
+        _palette = next;
+    }
+
+    private void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is Window window && window.Style is null)
+            window.SetResourceReference(FrameworkElement.StyleProperty, WindowStyleKey);
     }
 
     // Without this the tray icon would stay while nothing behind it sorts. One restart clears a one-off fault; a fault
@@ -343,6 +373,7 @@ public partial class App : Application
         _exiting = true;
 
         _tray?.Dispose();
+        _theme.Dispose();
         if (_host is not null)
         {
             await _host.StopAsync(TimeSpan.FromSeconds(5));
