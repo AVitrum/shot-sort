@@ -49,8 +49,10 @@ public class ThemeTests
         {
             ("Text", "Bg"), ("Text", "Panel"), ("Text", "Panel2"),
             ("Muted", "Bg"), ("Muted", "Panel"), ("Muted", "Panel2"),
-            ("BrandText", "Bg"), ("BrandText", "Panel"),
-            ("OnBrand", "Brand"),
+            ("BrandText", "Bg"), ("BrandText", "Panel"), ("BrandText", "Panel2"),
+            ("Danger", "Bg"), ("Danger", "Panel"),
+            ("OnBrand", "Brand"), ("OnBrand", "Lime"), ("OnBrand", "Gold"),
+            ("OnDanger", "Danger"),
         };
 
         foreach (var (foreground, background) in textPairs)
@@ -83,6 +85,20 @@ public class ThemeTests
 
         foreach (var key in new[] { "StatusRunningBrush", "StatusDoneBrush", "StatusWaitingBrush", "StatusFailedBrush" })
             Assert.Contains(key, keys);
+    }
+
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Dark")]
+    public void ControlOutlinesReach3To1OnThePanels(string theme)
+    {
+        var colors = LoadPalette(theme);
+
+        foreach (var surface in new[] { "Panel", "Panel2" })
+        {
+            // The checkbox border is drawn in the muted color on these surfaces.
+            Assert.True(Contrast(colors["Muted"], colors[surface]) >= 3.0, $"{theme}: checkbox border on {surface}");
+        }
     }
 
     [Fact]

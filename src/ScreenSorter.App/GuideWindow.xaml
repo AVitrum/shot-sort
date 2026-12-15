@@ -4,7 +4,7 @@
         xmlns:local="clr-namespace:ScreenSorter.App"
         Title="How ScreenSorter works"
         Icon="/Assets/app.ico"
-        Width="640" Height="540"
+        Width="640" Height="620"
         ResizeMode="CanMinimize"
         WindowStartupLocation="CenterScreen"
         UseLayoutRounding="True">
