@@ -44,7 +44,7 @@ This app moves and renames files in your screenshots folder, **including screens
 
 Right-click the tray icon for Pause/Resume, Sort now (process waiting files without waiting for idle), the review and screenshots folders, History, Status, How it works, Settings and Exit. Double-click it for Settings.
 
-**Status** shows whether LM Studio is running, how many examples were learned, and how many screenshots wait and why. If something stops while it is needed, a notification tells you once.
+**Status** shows whether LM Studio is running, how many examples were learned, and how many screenshots wait and why (recent keyboard or mouse input, a fullscreen app, a busy GPU or a pause). A downloaded update that has not installed yet says why too: it waits for the same things, and for waiting screenshots, but not for the GPU. If something stops while it is needed, a notification tells you once.
 
 **History** lists where each screenshot went and why, with a preview. You can undo the app's move, which puts the file back and leaves it alone until you move it yourself, or send it to another folder, which teaches the app just like dragging it. **Accuracy** counts how often you moved what each stage placed, and which folders get mixed up most.
 
@@ -87,7 +87,7 @@ Screenshots taken while the app was not running have no record of the focused wi
 
 Open **Settings** from the tray menu to change the watch folders, app rules, game aliases, vision categories, thresholds, idle conditions, retention and the LM Studio address, and to turn on **Start with Windows**. Saving restarts the app. Your values go to `%LOCALAPPDATA%\ScreenSorter\settings.json`, layered over the defaults in `src/ScreenSorter.App/appsettings.json`, so a rule you delete stays deleted.
 
-The windows follow your Windows light or dark mode and accent color.
+The windows use a green light or dark palette that follows the Windows "apps use light/dark" setting and switches while the app runs. Text meets a 4.5:1 contrast ratio in both, and keyboard focus is drawn as a green outline.
 
 If a game's exe name differs from its title, add an alias on the **Games** page: `StarRail` and `Honkai Star Rail`.
 
@@ -105,6 +105,16 @@ The decision log records file paths and the focused app's name, program path and
 File paths and the rest of each record stay as long as the log does. They are how the app tells a file it sorted from one you placed yourself, so removing them would teach it from its own guesses. To remove everything, delete `%LOCALAPPDATA%\ScreenSorter`; the app then treats sorted files as placed by you.
 
 The app reads window titles, process paths, and Steam and Epic install data. While classifying, it passes the window title to the local model as a hint. Screenshots go only to the LM Studio address in Settings, and that address must be this computer unless you turn on **Allow another computer**; another computer must use https. Its only network traffic outside this machine is the one-time model download and, unless you turn it off, a daily request to GitHub for the latest version and the download of a new one. Those requests carry no screenshots, file names or window titles.
+
+## Troubleshooting
+
+- **Screenshots stay where they are.** Open **Status** from the tray menu: it shows whether LM Studio is running and how many screenshots wait and why. Files that no rule or example can place wait for the vision model, which runs only when the PC is idle. **Sort now** processes waiting files without waiting for idle. Check that the tray menu does not show Resume, which means the app is paused.
+- **Nothing is sorted from my screenshots folder.** Only the watch folders in **Settings** are watched. If Windows saves screenshots elsewhere, add that folder there. Saving restarts the app.
+- **LM Studio is not running or no vision model is loaded.** Download the model named under **Vision model** in Settings and open LM Studio. ScreenSorter starts LM Studio's server with `lms server start` when it needs the model; if that fails, **Status** says so and you must start the server yourself. Also check that the LM Studio address in Settings matches the server's. Without the vision model, files stay put, or go to `_Review` if **Use a vision model** is unticked.
+- **I cannot find the tray icon.** It may be hidden under the **^** arrow in the taskbar.
+- **A file went to the wrong folder.** Open **History** to undo the move or send the file to another folder. Moving it yourself teaches the app.
+- **Windows SmartScreen warns about the installer.** It is not code-signed yet: choose **More info**, then **Run anyway**.
+- **Something else is wrong.** Logs are in `%LOCALAPPDATA%\ScreenSorter\logs`.
 
 ## Current limits
 
@@ -159,12 +169,13 @@ A build for release needs `Updates:PublicKey` set in `appsettings.json`. Create 
 dotnet run installer/release-key.cs -- new
 ```
 
-Pushing a tag such as `v1.2.3` builds the installer on GitHub and attaches it to a draft release. Read the draft over, then sign and publish it from that machine:
+Pushing a tag such as `v1.2.3` builds the installer on GitHub and attaches it to a draft release. Read the draft over, then sign and publish it from that machine in one step:
 
 ```powershell
-./installer/sign-release.ps1 -Tag v1.2.3
-gh release edit v1.2.3 --draft=false
+./installer/sign-release.ps1 -Tag v1.2.3 -Publish
 ```
+
+`-Publish` downloads the checksum and signature back from the release, checks the signature against the public key and the file name inside the checksum, and only then publishes. If a check fails the release stays a draft. Without `-Publish` the script only signs and uploads; publish later with `gh release edit v1.2.3 --draft=false`. `tests/release/sign-release.ps1` tests this offline with a fake `gh` and a throwaway key.
 
 ## License
 

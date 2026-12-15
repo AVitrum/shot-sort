@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ScreenSorter.Core.Configuration;
 using ScreenSorter.Core.Idle;
@@ -295,12 +296,12 @@ public sealed class UpdateServiceTests : IDisposable
 
     public void Dispose() => _temp.Dispose();
 
-    private UpdateService Service(bool enabled = true) => new(
+    private UpdateService Service(bool enabled = true, bool skipFullscreen = false, ILogger<UpdateService>? logger = null) => new(
         ReleaseFixture.Client(_server),
-        new IdleDetector(_system, Opt(new IdleOptions { NoInputMinutes = 5, MaxGpuUtilPercent = 100, SkipWhenFullscreen = false })),
+        new IdleDetector(_system, Opt(new IdleOptions { NoInputMinutes = 5, MaxGpuUtilPercent = 20, SkipWhenFullscreen = skipFullscreen })),
         _queue, _activity,
         Opt(new UpdatesOptions { Enabled = enabled, DownloadFolder = Path.Combine(_temp.Path, "updates"), FirstCheckDelaySeconds = 0, InstallCheckSeconds = 1 }),
-        TimeProvider.System, NullLogger<UpdateService>.Instance) { AppFolder = _temp.Path };
+        TimeProvider.System, logger ?? NullLogger<UpdateService>.Instance) { AppFolder = _temp.Path };
 
     private void Publish(string version)
     {
@@ -416,6 +417,66 @@ public sealed class UpdateServiceTests : IDisposable
 
         _queue.Enqueue(new VisionWorkItem("a.png", null));
         Assert.False(service.IsGoodMoment());
+    }
+
+    [Fact]
+    public void GoodMoment_IgnoresGpuLoad()
+    {
+        _system.Gpu = 90;
+
+        Assert.True(Service(skipFullscreen: true).IsGoodMoment());
+    }
+
+    [Fact]
+    public void GoodMoment_NotWhileFullscreenAppFocused()
+    {
+        _system.Fullscreen = true;
+        var service = Service(skipFullscreen: true);
+
+        Assert.False(service.IsGoodMoment());
+        _system.Gpu = 90;
+        Assert.False(service.IsGoodMoment());
+    }
+
+    [Fact]
+    public void WaitReason_IsLoggedOncePerReason()
+    {
+        var log = new CapturingLogger();
+        var service = Service(skipFullscreen: true, logger: log);
+
+        Assert.True(service.CheckMoment());
+        Assert.Empty(log.Lines);
+
+        _system.Fullscreen = true;
+        Assert.False(service.CheckMoment());
+        Assert.False(service.CheckMoment());
+        Assert.Single(log.Lines);
+        Assert.Contains("fullscreen app", log.Lines[0]);
+
+        _system.Fullscreen = false;
+        _system.SinceInput = TimeSpan.FromMinutes(1);
+        Assert.False(service.CheckMoment());
+        _system.SinceInput = TimeSpan.FromMinutes(2);
+        Assert.False(service.CheckMoment());
+        Assert.Equal(2, log.Lines.Count);
+        Assert.Contains("input", log.Lines[1]);
+
+        _system.SinceInput = TimeSpan.FromHours(1);
+        Assert.True(service.CheckMoment());
+        _system.Fullscreen = true;
+        Assert.False(service.CheckMoment());
+        Assert.Equal(3, log.Lines.Count);
+    }
+
+    [Fact]
+    public void WaitReason_NamesStoppedAndWaitingFiles()
+    {
+        var service = Service();
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+        Assert.Contains("waiting", service.WaitReason());
+
+        _activity.Pause();
+        Assert.Contains("stopped", service.WaitReason());
     }
 
     [Fact]
@@ -578,6 +639,33 @@ public sealed class UpdateServiceTests : IDisposable
         var waiting = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
         Assert.Contains("99.0.0", waiting.Detail);
         Assert.Contains("idle", waiting.Detail);
+        Assert.DoesNotContain("waits now", waiting.Detail);
+
+        _system.Fullscreen = true;
+        var fullscreenAware = Service(skipFullscreen: true);
+        await fullscreenAware.CheckOnceAsync(CancellationToken.None);
+        var held = await new UpdateProbe(fullscreenAware, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: a fullscreen app is in front.", held.Detail);
+        _system.Fullscreen = false;
+
+        _system.SinceInput = TimeSpan.FromMinutes(1);
+        var recent = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: you used the keyboard or mouse 1 min ago.", recent.Detail);
+        _system.SinceInput = TimeSpan.FromHours(1);
+
+        _system.Gpu = 95;
+        var gpu = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.DoesNotContain("waits now", gpu.Detail);
+        _system.Gpu = 0;
+
+        _activity.Pause();
+        var paused = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: sorting is paused.", paused.Detail);
+        _activity.Resume();
+
+        _queue.Enqueue(new VisionWorkItem("a.png", null));
+        var queued = await new UpdateProbe(service, options).CheckAsync(CancellationToken.None);
+        Assert.Contains("It waits now: screenshots are still waiting to be sorted.", queued.Detail);
 
         var offService = Service(enabled: false);
         await offService.CheckNowAsync(CancellationToken.None);
@@ -591,8 +679,25 @@ public sealed class UpdateServiceTests : IDisposable
         public TimeSpan SinceInput { get; set; } = TimeSpan.FromHours(1);
 
         public TimeSpan TimeSinceLastInput() => SinceInput;
-        public bool IsFullscreenAppFocused() => false;
-        public int? GpuUtilizationPercent() => 0;
+        public bool Fullscreen { get; set; }
+        public int Gpu { get; set; }
+
+        public bool IsFullscreenAppFocused() => Fullscreen;
+        public int? GpuUtilizationPercent() => Gpu;
+    }
+
+    private sealed class CapturingLogger : ILogger<UpdateService>
+    {
+        public List<string> Lines { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Information)
+                Lines.Add(formatter(state, exception));
+        }
     }
 }
 

@@ -1,58 +1,5 @@
 # The tray icon: every menu item, double-click, pause, Sort now and Exit, through the real NotifyIcon handlers.
 . "$PSScriptRoot\common.ps1"
-Add-Type -Namespace Native -Name Fg -MemberDefinition @"
-[DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
-[DllImport("user32.dll")] public static extern bool AllowSetForegroundWindow(int pid);
-"@
-# A real tray click gives the app the right to take the foreground. F24 does nothing, but makes this script the last
-# input source, which lets it hand that right over, as the shell does.
-function Grant-Foreground($procId) {
-    [Native.Fg]::keybd_event(0x87, 0, 0, [UIntPtr]::Zero)
-    [Native.Fg]::keybd_event(0x87, 0, 2, [UIntPtr]::Zero)
-    Start-Sleep -Milliseconds 50
-    [void][Native.Fg]::AllowSetForegroundWindow($procId)
-}
-Add-Type -Namespace Native -Name Tray -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-public delegate bool EnumProc(IntPtr h, IntPtr p);
-[DllImport("user32.dll")] public static extern bool EnumWindows(EnumProc f, IntPtr p);
-[DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
-[DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetClassName(IntPtr h, System.Text.StringBuilder s, int n);
-'@
-
-# NotifyIcon's hidden window gets the shell's mouse messages; posting them runs the real handlers without moving the mouse.
-$TrayMessage = 0x400 + 1024
-function Send-TrayMouse($procId, $message) {
-    $handles = New-Object System.Collections.ArrayList
-    $cb = [Native.Tray+EnumProc]{ param($h, $p)
-        $owner = [uint32]0; [void][Native.Tray]::GetWindowThreadProcessId($h, [ref]$owner)
-        if ($owner -eq $procId) {
-            $sb = New-Object Text.StringBuilder 256
-            [void][Native.Tray]::GetClassName($h, $sb, 256)
-            if ($sb.ToString() -like 'WindowsForms*') { [void]$handles.Add($h) }
-        }
-        return $true }
-    [void][Native.Tray]::EnumWindows($cb, [IntPtr]::Zero)
-    foreach ($h in $handles) { [void][Native.Tray]::PostMessage($h, $TrayMessage, [IntPtr]::Zero, [IntPtr]$message) }
-    return $handles.Count
-}
-function Find-MenuItem($procId, $name) {
-    $cond = New-Object Windows.Automation.AndCondition(
-        (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ProcessIdProperty, $procId)),
-        (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)),
-        (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::MenuItem)))
-    return [Windows.Automation.AutomationElement]::RootElement.FindFirst([Windows.Automation.TreeScope]::Descendants, $cond)
-}
-function Open-Menu($procId) {
-    Grant-Foreground $procId
-    [void](Send-TrayMouse $procId 0x205)
-    return Wait-Until { Find-MenuItem $procId 'Exit' } 5
-}
-function Pick($procId, $name) {
-    if (-not (Open-Menu $procId)) { throw 'menu did not open' }
-    (Find-MenuItem $procId $name).GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
-}
-
 Stop-App
 $root = New-Sandbox 'tray'
 New-Item -ItemType File "$root\data\guide-seen" | Out-Null

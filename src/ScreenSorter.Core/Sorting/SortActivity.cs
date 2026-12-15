@@ -16,6 +16,7 @@ public sealed class SortActivity
     private TaskCompletionSource _resumed = NewGate(open: true);
     private bool _paused;
     private bool _held;
+    private bool _batchRunning;
 
     /// <summary>Raised on a thread-pool thread when <see cref="IsPaused"/> or <see cref="IsHeld"/> changes.</summary>
     public event EventHandler? StateChanged;
@@ -42,6 +43,16 @@ public sealed class SortActivity
     public bool IsStopped
     {
         get { lock (_gate) return _paused || _held; }
+    }
+
+    /// <summary>
+    /// Whether the vision worker is in the middle of a batch. Set by the worker and only read elsewhere, so the
+    /// Status page judges the GPU the way the worker does: not while its own model keeps the GPU busy.
+    /// </summary>
+    public bool IsBatchRunning
+    {
+        get => Volatile.Read(ref _batchRunning);
+        set => Volatile.Write(ref _batchRunning, value);
     }
 
     /// <summary>Pauses processing after the current file.</summary>

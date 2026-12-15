@@ -29,8 +29,8 @@ public sealed class SortingProbe(VisionQueue queue, SortActivity activity, IdleD
             check = new(name, ServiceState.Waiting, waiting > 0 ? $"Paused. {files} for the vision model." : "Paused.", "Choose Resume from the tray menu.");
         else if (waiting == 0)
             check = new(name, ServiceState.Ok, "Running. Nothing is waiting.");
-        else if (idle.Check() is { IsIdle: false } status)
-            check = new(name, ServiceState.Waiting, $"{files} for the vision model until the PC is idle (now: {status.Reason}).", "Choose Sort now from the tray menu to skip the wait.");
+        else if (idle.Check(ignoreGpu: activity.IsBatchRunning) is { IsIdle: false } status)
+            check = new(name, ServiceState.Waiting, WaitText.FilesWaiting(files, status.Reason), "Choose Sort now from the tray menu to skip the wait.");
         else
             check = new(name, ServiceState.Ok, $"Running. {files} for the vision model.");
         return Task.FromResult(check);
@@ -140,7 +140,7 @@ public sealed class UpdateProbe(UpdateService updates, IOptions<UpdatesOptions> 
     {
         var enabled = options.Value.Enabled;
         var detail = updates.WaitingVersion is { } waiting ? enabled
-                ? $"Version {waiting} is ready and installs when the PC is idle, or now with Install and restart."
+                ? WaitText.UpdateReady(waiting, updates.WaitReason())
                 : $"Version {waiting} is ready. Install it with Install and restart."
             : !enabled ? updates.IsInstalled
                 ? "Automatic updates are off. Use Check for updates to look for a new version."
