@@ -26,7 +26,8 @@ public partial class App : Application
 {
     // Long enough for an instance that is restarting itself to finish shutting down.
     private static readonly TimeSpan SingleInstanceWait = TimeSpan.FromSeconds(10);
-    private const string WindowStyleKey = "AppWindow";
+    private const string WindowBackgroundKey = "BgBrush";
+    private const string WindowForegroundKey = "TextBrush";
     private readonly RunAtLoginRegistration _runAtLogin = new();
     private readonly ThemeService _theme = new();
     private ResourceDictionary? _palette;
@@ -115,13 +116,14 @@ public partial class App : Application
         }
     }
 
-    // The palette dictionary goes first so the shared styles, merged after it, resolve their brushes from it.
+    // The palette goes last: the Fluent theme is merged into the application resources too, and the last dictionary wins.
     private void StartTheming()
     {
         ApplyPalette(_theme.Load());
         _theme.Changed += (_, theme) => Dispatcher.BeginInvoke(() => ApplyPalette(theme));
         _theme.Watch();
-        // A window's own subclass type never matches an implicit style, so the shared window style is applied here.
+        // The Fluent window style is already applied to each window and an implicit one never matches a window subclass,
+        // so the colors are set on every window as it loads.
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler(OnWindowLoaded));
     }
 
@@ -131,14 +133,18 @@ public partial class App : Application
         var merged = Resources.MergedDictionaries;
         if (_palette is not null)
             merged.Remove(_palette);
-        merged.Insert(0, next);
+        merged.Add(next);
         _palette = next;
     }
 
     private void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is Window window && window.Style is null)
-            window.SetResourceReference(FrameworkElement.StyleProperty, WindowStyleKey);
+        if (sender is not Window window)
+            return;
+        if (window.ReadLocalValue(System.Windows.Controls.Control.BackgroundProperty) == DependencyProperty.UnsetValue)
+            window.SetResourceReference(System.Windows.Controls.Control.BackgroundProperty, WindowBackgroundKey);
+        if (window.ReadLocalValue(System.Windows.Controls.Control.ForegroundProperty) == DependencyProperty.UnsetValue)
+            window.SetResourceReference(System.Windows.Controls.Control.ForegroundProperty, WindowForegroundKey);
     }
 
     // Without this the tray icon would stay while nothing behind it sorts. One restart clears a one-off fault; a fault

@@ -13,12 +13,6 @@
         </Setter>
     </Style>
 
-    <!-- Window is matched by exact type only, so the app applies this to every window it opens. -->
-    <Style x:Key="AppWindow" TargetType="Window">
-        <Setter Property="Background" Value="{DynamicResource BgBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-    </Style>
-
     <Style TargetType="Button">
         <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
