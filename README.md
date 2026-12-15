@@ -138,6 +138,21 @@ The tests include end-to-end runs of the whole app in-process: the real host and
 powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e/run-all.ps1
 ```
 
+### Testing the UI by hand
+
+To see and use the real windows offline, run the UI tour. It needs an interactive Windows desktop (not a headless session) and a Debug build:
+
+```powershell
+dotnet build ScreenSorter.slnx
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/e2e/ui-tour.ps1
+```
+
+It starts the real app on a temp folder under `%TEMP%\ScreenSorterE2E`, with two generated sample images and a fake LM Studio (a loopback-only listener in a background job that always answers "Game"). It walks the Guide and Settings, waits for both images to be sorted, opens the Activity window's History (selecting a row), Accuracy and Status pages, and saves pictures to `%TEMP%\ScreenSorterE2E\ui\tour-*.png` for you to open. It ends with `failures: 0` when all went well. Do not use the mouse or keyboard while it runs. The fake answer has no focus or window-title evidence behind it, so both samples land in `_Review`; the History page still shows them.
+
+To drive your own flow, dot-source `tests/e2e/common.ps1` and use `Start-FakeLmStudio`, `Start-App`, `Find-Window`, `Invoke-Named`, `Select-Named` and `Save-Shot`; `tests/e2e/ui-tour.ps1` is the example.
+
+What this cannot test: real tray clicks (the scripts post the tray's messages instead), a real GPU or LM Studio model (the answer is fixed), and pixel comparison (pictures are for a person to look at; no check reads them).
+
 To run a second copy beside the installed app, for example a debug build, give it its own instance name and its own paths: `--App:InstanceName=dev`.
 
 | Path | What it is |

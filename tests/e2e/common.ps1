@@ -77,6 +77,38 @@ function Get-SandboxArgs($sandbox, [switch]$KeepClip) {
     return $a
 }
 
+# Starts a loopback-only stand-in for LM Studio in a background job. Every chat completion answers with the given
+# category, game title and app name. Returns the job and the arguments that point the app at it (they override the
+# dead URL because later arguments win).
+function Start-FakeLmStudio([string]$Category = 'Game', [string]$GameTitle = 'Sample Game', [string]$AppName = '') {
+    $probe = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 0)
+    $probe.Start(); $port = $probe.LocalEndpoint.Port; $probe.Stop()
+    $answer = @{ category = $Category; game_title = $GameTitle; app_name = $AppName; confidence = 0.95 } | ConvertTo-Json -Compress
+    $job = Start-Job -ArgumentList $port, $answer -ScriptBlock {
+        param($port, $answer)
+        $l = New-Object Net.HttpListener
+        $l.Prefixes.Add("http://127.0.0.1:$port/")
+        $l.Start()
+        while ($true) {
+            $c = $l.GetContext()
+            $path = $c.Request.Url.AbsolutePath
+            if ($path -like '*/chat/completions') {
+                $body = @{ choices = @(@{ message = @{ role = 'assistant'; content = $answer }; finish_reason = 'stop' }) } | ConvertTo-Json -Depth 6 -Compress
+            } elseif ($path -like '*/models') { $body = '{"models":[]}' } else { $body = '{}' }
+            $bytes = [Text.Encoding]::UTF8.GetBytes($body)
+            $c.Response.ContentType = 'application/json'
+            $c.Response.OutputStream.Write($bytes, 0, $bytes.Length)
+            $c.Response.Close()
+        }
+    }
+    Start-Sleep -Milliseconds 800
+    return [pscustomobject]@{ Job = $job; Args = @("--LmStudio:BaseUrl=http://127.0.0.1:$port/v1", "--LmStudio:ManagementUrl=http://127.0.0.1:$port/api/v1") }
+}
+
+function Stop-FakeLmStudio($fake) {
+    if ($fake) { Stop-Job $fake.Job; Remove-Job $fake.Job -Force }
+}
+
 function Start-App($sandbox, [string[]]$extra = @(), [switch]$KeepClip) {
     $a = (Get-SandboxArgs $sandbox -KeepClip:$KeepClip) + $extra
     $quoted = $a | ForEach-Object { '"' + $_ + '"' }
