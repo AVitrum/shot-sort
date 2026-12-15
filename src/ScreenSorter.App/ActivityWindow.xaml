@@ -94,14 +94,21 @@
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="280" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
                               IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False" EnableRowVirtualization="True"
                               SelectionChanged="OnHistorySelectionChanged" AutomationProperties.Name="Screenshots">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="When" Binding="{Binding When, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="118" />
-                            <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" />
+                            <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="2*" MinWidth="120">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                        <Setter Property="ToolTip" Value="{Binding FileName}" />
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
                             <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="*" />
                             <!-- Shown only under the "In review" filter, where every row still waits for a folder. -->
                             <DataGridTemplateColumn x:Name="RowMoveColumn" Header="" Width="Auto" Visibility="Collapsed">
@@ -113,7 +120,9 @@
                             </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
-                    <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
+                    <!-- Collapses with the details, so the grid takes the full width until a row is picked. -->
+                    <ScrollViewer Grid.Column="1" Width="280" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding Visibility, ElementName=HistoryDetails}">
                         <StackPanel x:Name="HistoryDetails" Visibility="Collapsed">
                             <Border Style="{StaticResource Card}" Padding="4">
                                 <Image x:Name="HistoryPreview" Height="150" Stretch="Uniform" AutomationProperties.Name="Preview" />
