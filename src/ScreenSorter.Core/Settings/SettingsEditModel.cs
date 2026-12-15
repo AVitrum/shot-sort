@@ -210,49 +210,7 @@ public sealed class SettingsEditModel
 
     /// <summary>Checks the values. Rows left completely empty are ignored.</summary>
     /// <returns>One message per problem; empty when the model can be saved.</returns>
-    public IReadOnlyList<string> Validate()
-    {
-        var problems = new List<string>();
-
-        if (WatchFolders.All(string.IsNullOrWhiteSpace))
-            problems.Add("Add at least one watch folder.");
-        if (string.IsNullOrWhiteSpace(SortedRoot))
-            problems.Add("Choose the folder for sorted screenshots.");
-        if (!IsFolderName(ReviewFolder))
-            problems.Add("The review folder must be a plain folder name.");
-
-        foreach (var rule in ActiveRules())
-        {
-            if (Split(rule.Processes).Count == 0)
-                problems.Add($"Rule for \"{rule.Target}\" needs at least one process.");
-            if (!IsTarget(rule.Target))
-                problems.Add($"Rule for \"{rule.Processes}\" needs a target like Code or Chat/Discord.");
-        }
-
-        var aliases = GameAliases.Where(a => !IsBlank(a.Key, a.Title)).ToList();
-        if (aliases.Any(a => IsBlank(a.Key) || IsBlank(a.Title)))
-            problems.Add("Every game alias needs both a name and a title.");
-        foreach (var duplicate in aliases.Where(a => !IsBlank(a.Key)).GroupBy(a => a.Key.Trim(), StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
-            problems.Add($"Game alias \"{duplicate.Key}\" appears more than once.");
-
-        foreach (var category in Categories.Where(c => !IsFolderName(c.Folder)))
-            problems.Add($"Category \"{category.Key}\" needs a plain folder name.");
-
-        CheckRange(problems, ExampleSimilarity, "Example similarity", 0, 1);
-        CheckRange(problems, ExampleAgreement, "Example agreement", 0, 1);
-        CheckRange(problems, VisionConfidence, "Vision confidence", 0, 1);
-        CheckRange(problems, NoInputMinutes, "Minutes without input", 0, 1440);
-        CheckRange(problems, MaxGpuUtilPercent, "Maximum GPU load", 0, 100);
-        CheckRange(problems, WindowTitleDays, "Days to keep window titles", 0, 3650);
-        CheckRange(problems, LogDays, "Days to keep logs", 1, 3650);
-
-        if (LmStudioAddress.Problem(LmStudioUrl, LmStudioAllowRemote) is { } addressProblem)
-            problems.Add(addressProblem);
-        if (string.IsNullOrWhiteSpace(LmStudioModel))
-            problems.Add("Enter the LM Studio model name.");
-
-        return problems;
-    }
+    public IReadOnlyList<string> Validate() => SettingsValidator.Check(this).Select(e => e.Message).ToList();
 
     /// <summary>Serializes the editable settings for the user's settings file. Call only after <see cref="Validate"/> passes.</summary>
     /// <returns>Indented JSON.</returns>
@@ -324,7 +282,7 @@ public sealed class SettingsEditModel
         static JsonArray Array(IEnumerable<string> items) => new(items.Select(i => (JsonNode?)i).ToArray());
     }
 
-    private IEnumerable<RuleRow> ActiveRules() =>
+    internal IEnumerable<RuleRow> ActiveRules() =>
         Rules.Where(r => !IsBlank(r.Processes, r.TitleContains, r.Target, r.Name));
 
     private static JsonObject RuleJson(RuleRow rule)
@@ -340,15 +298,15 @@ public sealed class SettingsEditModel
         return json;
     }
 
-    private static List<string> Split(string? text) =>
+    internal static List<string> Split(string? text) =>
         (text ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
-    private static bool IsBlank(params string?[] values) => values.All(string.IsNullOrWhiteSpace);
+    internal static bool IsBlank(params string?[] values) => values.All(string.IsNullOrWhiteSpace);
 
-    private static bool IsFolderName(string? name) =>
+    internal static bool IsFolderName(string? name) =>
         !string.IsNullOrWhiteSpace(name) && SortedPathBuilder.Sanitize(name.Trim()) == name.Trim();
 
-    private static bool IsTarget(string? target)
+    internal static bool IsTarget(string? target)
     {
         var parts = (target ?? "").Split(['/', '\\']);
         return parts.Length is 1 or 2 && parts.All(IsFolderName);
@@ -357,11 +315,4 @@ public sealed class SettingsEditModel
     // Accepts a decimal comma too: this is typed by hand on machines with any locale.
     private static double Number(string? text) =>
         double.Parse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture);
-
-    private static void CheckRange(List<string> problems, string? text, string label, double min, double max)
-    {
-        if (!double.TryParse((text ?? "").Trim().Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-            || value < min || value > max)
-            problems.Add($"{label} must be a number from {min.ToString(CultureInfo.InvariantCulture)} to {max.ToString(CultureInfo.InvariantCulture)}.");
-    }
 }
