@@ -9,9 +9,9 @@
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
         <Border Width="36" Height="36" CornerRadius="18" VerticalAlignment="Top" Margin="0,2,14,0"
-                Background="{DynamicResource SubtleFillColorSecondaryBrush}">
+                Background="{DynamicResource Panel2Brush}">
             <TextBlock x:Name="GlyphBlock" Style="{StaticResource Icon}" HorizontalAlignment="Center"
-                       Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                       Foreground="{DynamicResource BrandTextBrush}" />
         </Border>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
             <TextBlock x:Name="TitleBlock" Style="{StaticResource Heading}" />

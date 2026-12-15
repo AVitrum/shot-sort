@@ -20,7 +20,7 @@
                         Style="{DynamicResource AccentButtonStyle}" />
                 <Button Content="Cancel" IsCancel="True" Click="OnCancel" MinWidth="88" />
             </StackPanel>
-            <TextBlock x:Name="Problems" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap"
+            <TextBlock x:Name="Problems" Foreground="{DynamicResource DangerBrush}" TextWrapping="Wrap"
                        Margin="16,0,16,0" VerticalAlignment="Center" />
         </DockPanel>
 
@@ -41,7 +41,7 @@
                                         <Button Content="Remove" Click="OnRemoveWatchFolder" MinWidth="88" />
                                     </StackPanel>
                                     <ListBox x:Name="WatchFolderList" ItemsSource="{Binding WatchFolders}" MinHeight="80" MaxHeight="120" Background="Transparent"
-                                             BorderThickness="1" BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" />
+                                             BorderThickness="1" BorderBrush="{DynamicResource LineBrush}" />
                                 </DockPanel>
                             </StackPanel>
                         </Border>
