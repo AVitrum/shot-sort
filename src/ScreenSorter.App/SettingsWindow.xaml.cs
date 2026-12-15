@@ -53,11 +53,40 @@ public partial class SettingsWindow : Window
             grid.CommitEdit(DataGridEditingUnit.Row, exitEditingMode: true);
         }
 
-        var problems = _model.Validate();
-        Problems.Text = string.Join(Environment.NewLine, problems);
-        if (problems.Count == 0)
+        var errors = SettingsValidator.Check(_model, new DiskPathProbe());
+        ShowErrors(errors);
+        if (errors.Count == 0)
             SaveRequested?.Invoke(this, EventArgs.Empty);
     }
+
+    private void ShowErrors(IReadOnlyList<SettingsError> errors)
+    {
+        Problems.Text = string.Join(Environment.NewLine, errors.Select(e => "• " + e.Message));
+        ProblemStrip.Visibility = errors.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+        ShowInline(WatchFoldersError, errors, nameof(SettingsEditModel.WatchFolders));
+        ShowInline(SortedRootError, errors, nameof(SettingsEditModel.SortedRoot));
+        ShowInline(ReviewFolderError, errors, nameof(SettingsEditModel.ReviewFolder));
+
+        // Show the page of the first problem, so the user does not have to hunt for it.
+        if (errors.Count > 0)
+            Tabs.SelectedIndex = PageOf(errors[0].Field);
+    }
+
+    private static void ShowInline(TextBlock target, IReadOnlyList<SettingsError> errors, string field)
+    {
+        target.Text = string.Join(Environment.NewLine, errors.Where(e => e.Field == field).Select(e => e.Message));
+        target.Visibility = target.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private static int PageOf(string field) => field switch
+    {
+        nameof(SettingsEditModel.WatchFolders) or nameof(SettingsEditModel.SortedRoot) or nameof(SettingsEditModel.ReviewFolder) => 0,
+        nameof(SettingsEditModel.Rules) => 1,
+        nameof(SettingsEditModel.GameAliases) => 2,
+        nameof(SettingsEditModel.WindowTitleDays) or nameof(SettingsEditModel.LogDays) => 4,
+        _ => 3,
+    };
 
     private void OnCancel(object sender, RoutedEventArgs e) => Close();
 

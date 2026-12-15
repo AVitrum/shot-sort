@@ -87,6 +87,8 @@ Screenshots taken while the app was not running have no record of the focused wi
 
 Open **Settings** from the tray menu to change the watch folders, app rules, game aliases, vision categories, thresholds, idle conditions, retention and the LM Studio address, and to turn on **Start with Windows**. Saving restarts the app. Your values go to `%LOCALAPPDATA%\ScreenSorter\settings.json`, layered over the defaults in `src/ScreenSorter.App/appsettings.json`, so a rule you delete stays deleted.
 
+Saving checks the values first. If something is wrong, nothing is saved or restarted: a red strip above the buttons lists every problem, the window jumps to the page of the first one, and folder problems also show right under the field. Folders must be full paths (environment variables such as `%USERPROFILE%` work) on a drive that exists and not a file; a folder that does not exist yet is fine, because the app creates it. Similarity, agreement and vision confidence run from 0 to 1, minutes without input from 0 to 1440, GPU load from 0 to 100, days for window titles from 0 to 3650 and days for logs from 1 to 3650.
+
 The windows use a green light or dark palette that follows the Windows "apps use light/dark" setting and switches while the app runs. Text meets a 4.5:1 contrast ratio in both, and keyboard focus is drawn as a green outline.
 
 If a game's exe name differs from its title, add an alias on the **Games** page: `StarRail` and `Honkai Star Rail`.
