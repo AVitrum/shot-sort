@@ -35,8 +35,30 @@ public class HistoryViewTests
     public void Filter_NeedsReview_IgnoresCaseOfTheReviewFolder() =>
         Assert.Equal("a", Hashes(HistoryView.Filter(All, HistoryFilter.NeedsReview, "", "_review")));
 
+    [Fact]
+    public void CountInReview_CountsOnlyFilesStillThere() =>
+        Assert.Equal(1, HistoryView.CountInReview(All, Review));
+
+    [Fact]
+    public void TargetFolders_ListsSubfoldersWithoutReview()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ss-targets-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            foreach (var name in new[] { "Zelda", "_review", "Doom" })
+                Directory.CreateDirectory(Path.Combine(root, name));
+            var names = HistoryView.TargetFolders(root, Review).Select(Path.GetFileName);
+            Assert.Equal(["Doom", "Zelda"], names);
+            Assert.Empty(HistoryView.TargetFolders(Path.Combine(root, "missing"), Review));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [Theory]
-    [InlineData("DOOM", "c")]      // folder, any case
+    [InlineData("DOOM", "c")]    // folder, any case
     [InlineData("d.png", "d")]     // file name
     [InlineData("  e.png  ", "e")] // surrounding spaces ignored
     [InlineData("nothing", "")]

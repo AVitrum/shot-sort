@@ -82,13 +82,15 @@
                     <ComboBox x:Name="HistoryFilter" DockPanel.Dock="Right" Width="170" Margin="8,0,0,0" SelectedIndex="0" SelectionChanged="OnHistoryFilterChanged"
                               AutomationProperties.Name="Show">
                         <ComboBoxItem Content="All screenshots" />
-                        <ComboBoxItem Content="Needs review" />
+                        <ComboBoxItem Content="In review" />
                         <ComboBoxItem Content="Placed by the app" />
                         <ComboBoxItem Content="Placed by you" />
                     </ComboBox>
                     <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <TextBox x:Name="HistorySearch" TextChanged="OnHistorySearchChanged" AutomationProperties.Name="Search by file or folder" />
                 </DockPanel>
+                <TextBlock x:Name="ReviewCount" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Visibility="Collapsed"
+                           AutomationProperties.LiveSetting="Polite" />
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -101,6 +103,14 @@
                             <DataGridTextColumn Header="When" Binding="{Binding When, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="118" />
                             <DataGridTextColumn Header="File" Binding="{Binding FileName}" Width="*" />
                             <DataGridTextColumn Header="Folder" Binding="{Binding Folder}" Width="*" />
+                            <!-- Shown only under the "In review" filter, where every row still waits for a folder. -->
+                            <DataGridTemplateColumn x:Name="RowMoveColumn" Header="" Width="Auto" Visibility="Collapsed">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Button Content="Move to" Click="OnRowMoveTo" Padding="10,2" AutomationProperties.Name="Move to" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
                         </DataGrid.Columns>
                     </DataGrid>
                     <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">

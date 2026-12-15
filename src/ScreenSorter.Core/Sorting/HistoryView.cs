@@ -36,6 +36,27 @@ public static class HistoryView
                 || item.Folder.Contains(text, StringComparison.OrdinalIgnoreCase))).ToList();
     }
 
+    /// <summary>Counts the files that wait in the review folder.</summary>
+    /// <param name="items">The items to count.</param>
+    /// <param name="reviewFolder">Name of the review folder, compared without regard to case.</param>
+    /// <returns>How many items the "In review" filter shows.</returns>
+    public static int CountInReview(IEnumerable<HistoryItem> items, string reviewFolder) =>
+        items.Count(item => Matches(item, HistoryFilter.NeedsReview, reviewFolder));
+
+    /// <summary>Lists the folders a reviewed file can go to with one click: the sub-folders of the sorted root.</summary>
+    /// <param name="sortedRoot">The sorted root folder.</param>
+    /// <param name="reviewFolder">Name of the review folder, which is left out.</param>
+    /// <returns>Full folder paths in name order; empty when the root does not exist.</returns>
+    public static IReadOnlyList<string> TargetFolders(string sortedRoot, string reviewFolder)
+    {
+        if (!Directory.Exists(sortedRoot))
+            return [];
+        return Directory.EnumerateDirectories(sortedRoot)
+            .Where(dir => !string.Equals(Path.GetFileName(dir), reviewFolder, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(dir => Path.GetFileName(dir), StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
     /// <summary>Finds the item for a file, so a selection survives reloading the list.</summary>
     /// <param name="items">The reloaded items.</param>
     /// <param name="fileHash">Hash of the file that was selected; null when nothing was.</param>

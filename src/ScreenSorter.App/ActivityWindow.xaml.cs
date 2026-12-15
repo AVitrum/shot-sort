@@ -161,8 +161,41 @@ public partial class ActivityWindow : Window
             HistoryGrid.SelectedItem = same;
     }
 
-    private void ApplyHistoryFilter() =>
-        HistoryGrid.ItemsSource = HistoryView.Filter(_items, (HistoryKind)HistoryFilter.SelectedIndex, HistorySearch.Text, _reviewFolder);
+    private void ApplyHistoryFilter()
+    {
+        var kind = (HistoryKind)HistoryFilter.SelectedIndex;
+        HistoryGrid.ItemsSource = HistoryView.Filter(_items, kind, HistorySearch.Text, _reviewFolder);
+
+        var inReview = kind == HistoryKind.NeedsReview;
+        RowMoveColumn.Visibility = inReview ? Visibility.Visible : Visibility.Collapsed;
+        ReviewCount.Visibility = inReview ? Visibility.Visible : Visibility.Collapsed;
+        var waiting = HistoryView.CountInReview(_items, _reviewFolder);
+        ReviewCount.Text = waiting == 0
+            ? "Nothing is waiting for review."
+            : $"{waiting} {(waiting == 1 ? "screenshot is" : "screenshots are")} waiting for a folder.";
+    }
+
+    private void OnRowMoveTo(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: HistoryItem item } button)
+            return;
+        HistoryGrid.SelectedItem = item;
+
+        var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+        foreach (var folder in HistoryView.TargetFolders(_sortedRoot, _reviewFolder))
+        {
+            var target = folder;
+            var entry = new MenuItem { Header = Path.GetFileName(target) };
+            entry.Click += async (_, _) => await MoveAsync(item, target);
+            menu.Items.Add(entry);
+        }
+        if (menu.Items.Count > 0)
+            menu.Items.Add(new Separator());
+        var other = new MenuItem { Header = "Other folder..." };
+        other.Click += async (_, _) => await ChooseFolderAndMoveAsync(item);
+        menu.Items.Add(other);
+        menu.IsOpen = true;
+    }
 
     private async void OnRefreshHistory(object sender, RoutedEventArgs e) => await LoadHistoryAsync();
 
@@ -242,13 +275,20 @@ public partial class ActivityWindow : Window
 
     private async void OnMoveTo(object sender, RoutedEventArgs e)
     {
-        if (HistoryGrid.SelectedItem is not HistoryItem item)
-            return;
-        var dialog = new OpenFolderDialog { Title = "Move the screenshot to", InitialDirectory = _sortedRoot };
-        if (dialog.ShowDialog(this) != true)
-            return;
+        if (HistoryGrid.SelectedItem is HistoryItem item)
+            await ChooseFolderAndMoveAsync(item);
+    }
 
-        var result = _history.MoveTo(item, dialog.FolderName);
+    private async Task ChooseFolderAndMoveAsync(HistoryItem item)
+    {
+        var dialog = new OpenFolderDialog { Title = "Move the screenshot to", InitialDirectory = _sortedRoot };
+        if (dialog.ShowDialog(this) == true)
+            await MoveAsync(item, dialog.FolderName);
+    }
+
+    private async Task MoveAsync(HistoryItem item, string folder)
+    {
+        var result = _history.MoveTo(item, folder);
         var message = HistoryView.MoveMessage(result);
         HistoryMessage.Text = message;
         if (result != HistoryChange.Done)
