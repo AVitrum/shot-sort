@@ -83,6 +83,7 @@ public sealed class CorrectionWatcher(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
     }
 

@@ -38,6 +38,7 @@ public static class CrashRestartMarker
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            // Without a marker we cannot tell a crash loop from a first crash; not restarting is the safe answer.
             return false;
         }
     }

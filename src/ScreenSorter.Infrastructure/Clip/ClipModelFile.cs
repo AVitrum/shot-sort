@@ -49,6 +49,7 @@ public sealed class ClipModelFile(HttpClient http, IOptions<ClipOptions> options
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
     }
 

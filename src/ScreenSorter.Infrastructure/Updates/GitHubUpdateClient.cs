@@ -175,6 +175,7 @@ public sealed partial class GitHubUpdateClient(HttpClient http, IOptions<Updates
         }
         catch (Exception ex) when (ex is FormatException or CryptographicException)
         {
+            // A malformed key or signature means "not signed by us"; the caller rejects the download.
             return false;
         }
     }

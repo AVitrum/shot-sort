@@ -59,6 +59,7 @@ public sealed class VisionWorker(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
+            // Shutdown requested.
         }
         finally
         {
@@ -163,6 +164,7 @@ public sealed class VisionWorker(
         _force = queue.Count > 0;
         if (_wake.CurrentCount == 0)
         {
+            // A full semaphore means the worker is already due to wake up.
             try { _wake.Release(); } catch (SemaphoreFullException) { }
         }
     }

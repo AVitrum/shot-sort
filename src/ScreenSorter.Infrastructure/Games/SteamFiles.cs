@@ -46,6 +46,7 @@ internal static partial class SteamFiles
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                // One unreadable manifest must not hide the other games.
                 continue;
             }
 
