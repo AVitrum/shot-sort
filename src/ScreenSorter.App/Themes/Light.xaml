@@ -14,6 +14,7 @@
     <Color x:Key="Lime">#B8F01E</Color>
     <Color x:Key="Gold">#E3C547</Color>
     <Color x:Key="Danger">#B3261E</Color>
+    <Color x:Key="OnDanger">#FFFFFF</Color>
 
     <SolidColorBrush x:Key="BgBrush" Color="{StaticResource Bg}" />
     <SolidColorBrush x:Key="PanelBrush" Color="{StaticResource Panel}" />
@@ -26,6 +27,7 @@
     <SolidColorBrush x:Key="BrandTextBrush" Color="{StaticResource BrandText}" />
     <SolidColorBrush x:Key="OnBrandBrush" Color="{StaticResource OnBrand}" />
     <SolidColorBrush x:Key="DangerBrush" Color="{StaticResource Danger}" />
+    <SolidColorBrush x:Key="OnDangerBrush" Color="{StaticResource OnDanger}" />
 
     <SolidColorBrush x:Key="StatusRunningBrush" Color="{StaticResource Lime}" />
     <SolidColorBrush x:Key="StatusDoneBrush" Color="{StaticResource Brand}" />

@@ -25,13 +25,17 @@
                     </StackPanel>
                 </DockPanel>
                 <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="StatusList" Focusable="False">
+                    <ItemsControl x:Name="StatusList" Focusable="False" Margin="0,0,14,0">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="{x:Type status:ServiceCheck}">
                                 <Border Style="{StaticResource Card}">
                                     <DockPanel>
-                                        <TextBlock x:Name="StateIcon" DockPanel.Dock="Left" Style="{StaticResource Icon}" VerticalAlignment="Top" FontSize="20" Margin="0,0,14,0"
-                                                   Text="&#xE73E;" Foreground="{DynamicResource SystemFillColorSuccessBrush}" />
+                                        <!-- The state color is a filled disc with a dark glyph: gold or lime icons alone would not reach 3:1 on a light card. -->
+                                        <Border x:Name="StateDisc" DockPanel.Dock="Left" Width="32" Height="32" CornerRadius="16" VerticalAlignment="Top" Margin="0,0,14,0"
+                                                Background="{DynamicResource StatusDoneBrush}">
+                                            <TextBlock x:Name="StateIcon" Style="{StaticResource Icon}" HorizontalAlignment="Center"
+                                                       Text="&#xE73E;" Foreground="{DynamicResource OnBrandBrush}" />
+                                        </Border>
                                         <StackPanel>
                                             <TextBlock Style="{StaticResource Heading}" Text="{Binding Name}" />
                                             <TextBlock Style="{StaticResource Hint}" Text="{Binding Detail}" />
@@ -47,11 +51,12 @@
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding State}" Value="{x:Static status:ServiceState.Waiting}">
                                         <Setter TargetName="StateIcon" Property="Text" Value="&#xE823;" />
-                                        <Setter TargetName="StateIcon" Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                        <Setter TargetName="StateDisc" Property="Background" Value="{DynamicResource StatusWaitingBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding State}" Value="{x:Static status:ServiceState.Problem}">
                                         <Setter TargetName="StateIcon" Property="Text" Value="&#xE783;" />
-                                        <Setter TargetName="StateIcon" Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                        <Setter TargetName="StateIcon" Property="Foreground" Value="{DynamicResource OnDangerBrush}" />
+                                        <Setter TargetName="StateDisc" Property="Background" Value="{DynamicResource StatusFailedBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding Fix}" Value="{x:Null}">
                                         <Setter TargetName="FixText" Property="Visibility" Value="Collapsed" />
