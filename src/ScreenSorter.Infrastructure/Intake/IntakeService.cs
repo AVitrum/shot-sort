@@ -25,12 +25,14 @@ public sealed class IntakeService(
     VisionQueue visionQueue,
     IOptions<PathsOptions> paths,
     IOptions<IntakeOptions> intake,
-    ILogger<IntakeService> logger) : BackgroundService
+    ILogger<IntakeService> logger,
+    IFolderWatcherFactory? watcherFactory = null) : BackgroundService
 {
+    private readonly IFolderWatcherFactory _watcherFactory = watcherFactory ?? new FileSystemFolderWatcherFactory();
     private readonly Channel<string> _queue = Channel.CreateUnbounded<string>(new UnboundedChannelOptions { SingleReader = true });
     private readonly HashSet<string> _known = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
-    private readonly List<FileSystemWatcher> _watchers = [];
+    private readonly List<IFolderWatcher> _watchers = [];
     private readonly IntakeOptions _intake = intake.Value;
 
     /// <inheritdoc />
@@ -83,16 +85,10 @@ public sealed class IntakeService(
             return;
         }
 
-        var watcher = new FileSystemWatcher(folder)
-        {
-            IncludeSubdirectories = false,
-            NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
-            InternalBufferSize = 64 * 1024,
-        };
-        watcher.Created += (_, e) => Enqueue(e.FullPath);
-        watcher.Renamed += (_, e) => Enqueue(e.FullPath);
-        watcher.Error += (_, e) => logger.LogWarning(e.GetException(), "Watcher error on {Folder}; the rescan will catch up", folder);
-        watcher.EnableRaisingEvents = true;
+        var watcher = _watcherFactory.Create(folder);
+        watcher.FileAppeared += Enqueue;
+        watcher.Failed += ex => logger.LogWarning(ex, "Watcher error on {Folder}; the rescan will catch up", folder);
+        watcher.Start();
         _watchers.Add(watcher);
         logger.LogInformation("Watching {Folder}", folder);
     }
