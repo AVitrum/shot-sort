@@ -180,6 +180,18 @@ function Save-Shot($element, $name) {
     $bmp.Save((Join-Path $UiShots $name)); $bmp.Dispose()
 }
 
+# Selects the list item with this name. An open drop-down can expose a second item of the same name that refuses
+# selection, so each match is tried until one works.
+function Select-ListItem($parent, $name) {
+    $cond = New-Object Windows.Automation.AndCondition(
+        (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::NameProperty, $name)),
+        (New-Object Windows.Automation.PropertyCondition([Windows.Automation.AutomationElement]::ControlTypeProperty, [Windows.Automation.ControlType]::ListItem)))
+    foreach ($e in $parent.FindAll([Windows.Automation.TreeScope]::Descendants, $cond)) {
+        try { $e.GetCurrentPattern([Windows.Automation.SelectionItemPattern]::Pattern).Select(); return $true } catch { }
+    }
+    return $false
+}
+
 # Tray menu helpers (used by tray.ps1 and status.ps1).
 Add-Type -Namespace Native -Name Fg -MemberDefinition @"
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
