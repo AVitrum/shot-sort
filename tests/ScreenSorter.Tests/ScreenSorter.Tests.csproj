@@ -33,6 +33,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ScreenSorter.Core\ScreenSorter.Core.csproj" />
     <ProjectReference Include="..\..\src\ScreenSorter.Infrastructure\ScreenSorter.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\ScreenSorter.App\ScreenSorter.App.csproj" />
   </ItemGroup>
 
   <ItemGroup>
