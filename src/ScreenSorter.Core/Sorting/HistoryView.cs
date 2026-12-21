@@ -87,6 +87,34 @@ public static class HistoryView
         _ => "It could not be moved. It may be open in another app.",
     };
 
+    /// <summary>Tells the user what a batch move or batch undo did, naming each file that did not move.</summary>
+    /// <param name="result">The outcome of the batch.</param>
+    /// <param name="undo">True for a batch undo, false for a batch move.</param>
+    /// <returns>A summary line, then one line per failure.</returns>
+    public static string BatchMessage(BatchResult result, bool undo)
+    {
+        var verb = undo ? "Moved back" : "Moved";
+        var total = result.Files.Count;
+        var summary = result.Failures.Count == 0
+            ? $"{verb} {result.Moved} {(result.Moved == 1 ? "screenshot" : "screenshots")}."
+            : $"{verb} {result.Moved} of {total}. {result.Failures.Count} could not be moved:";
+        var lines = result.Failures.Select(f => $"{f.FileName}: {FailureReason(f.Result)}");
+        return string.Join(Environment.NewLine, new[] { summary }.Concat(lines));
+    }
+
+    /// <summary>Says what the Move to buttons will act on.</summary>
+    /// <param name="selected">How many rows are selected.</param>
+    /// <returns>A caption for the selection; empty when fewer than two rows are selected.</returns>
+    public static string SelectionSummary(int selected) =>
+        selected < 2 ? "" : $"{selected} screenshots selected. Move to puts them all in one folder.";
+
+    private static string FailureReason(HistoryChange result) => result switch
+    {
+        HistoryChange.Missing => "no longer in this folder",
+        HistoryChange.NotAllowed => "folder not allowed",
+        _ => "could not be moved, it may be open in another app",
+    };
+
     private static bool Matches(HistoryItem item, HistoryFilter filter, string reviewFolder) => filter switch
     {
         // Still in review: a file the user already took out of the folder needs nothing more.

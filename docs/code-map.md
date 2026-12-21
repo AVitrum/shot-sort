@@ -2,7 +2,8 @@
 
 - `src/ScreenSorter.Core` - pipeline, rules, examples, settings models, configuration option classes (`Configuration/`)
   - `Settings/SettingsEditModel.cs` - what the Settings window edits; `Settings/SettingsValidator.cs` - pure checks returning field + message errors (paths, ranges)
-  - `Sorting/HistoryView.cs` - pure History page logic: filters (incl. In review), review count, one-click target folders, messages
+  - `Sorting/HistoryView.cs` - pure History page logic: filters (incl. In review), review count, one-click target folders, messages, batch summary
+  - `Sorting/DecisionHistory.cs` - History data and changes: single undo/move, `MoveMany`/`UndoBatch` for multi-select (batch kept in memory, no SQLite change)
 - `src/ScreenSorter.Infrastructure` - Win32, file system, SQLite, LM Studio client, CLIP
   - `Intake/IFolderWatcher.cs` - `IFolderWatcher` / `IFolderWatcherFactory` seam for intake and the default `FileSystemWatcher` wrapper
 - `src/ScreenSorter.App` - WPF tray host, windows (`ActivityWindow`, `SettingsWindow`, `GuideWindow`), `appsettings.json`

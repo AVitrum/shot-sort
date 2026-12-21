@@ -46,6 +46,27 @@ public enum HistoryChange
     Failed,
 }
 
+/// <summary>What happened to one file of a batch.</summary>
+/// <param name="From">Where the file was.</param>
+/// <param name="To">Where it is now; equal to <paramref name="From"/> unless the result is <see cref="HistoryChange.Done"/>.</param>
+/// <param name="Result">Whether it moved, and if not why.</param>
+public sealed record BatchFileOutcome(string From, string To, HistoryChange Result)
+{
+    /// <summary>The file's name at <see cref="From"/>.</summary>
+    public string FileName => Path.GetFileName(From);
+}
+
+/// <summary>What a batch move or batch undo did, file by file.</summary>
+/// <param name="Files">One outcome per file, in the order given.</param>
+public sealed record BatchResult(IReadOnlyList<BatchFileOutcome> Files)
+{
+    /// <summary>How many files moved.</summary>
+    public int Moved => Files.Count(f => f.Result == HistoryChange.Done);
+
+    /// <summary>The files that did not move.</summary>
+    public IReadOnlyList<BatchFileOutcome> Failures => Files.Where(f => f.Result != HistoryChange.Done).ToList();
+}
+
 /// <summary>Lists past decisions, explains them, and lets the user undo or correct them.</summary>
 public sealed class DecisionHistory(
     IScreenshotStore files,
@@ -136,6 +157,76 @@ public sealed class DecisionHistory(
             logger.LogWarning(ex, "Could not move {Path} to {Folder}", item.Path, folder);
             return HistoryChange.Failed;
         }
+    }
+
+    /// <summary>
+    /// Moves several files into one folder. A file that cannot be moved is reported and does not stop the others.
+    /// </summary>
+    /// <param name="items">The files.</param>
+    /// <param name="folder">A folder under the sorted root, as for <see cref="MoveTo"/>.</param>
+    /// <returns>One outcome per file; pass it to <see cref="UndoBatch"/> to move the moved files back together.</returns>
+    public BatchResult MoveMany(IReadOnlyList<HistoryItem> items, string folder)
+    {
+        var outcomes = new List<BatchFileOutcome>(items.Count);
+        foreach (var item in items)
+        {
+            var target = Path.Combine(folder, item.FileName);
+            if (CorrectionProcessor.LabelOf(Root, target) is null)
+            {
+                outcomes.Add(new BatchFileOutcome(item.Path, item.Path, HistoryChange.NotAllowed));
+                continue;
+            }
+            if (!File.Exists(item.Path))
+            {
+                outcomes.Add(new BatchFileOutcome(item.Path, item.Path, HistoryChange.Missing));
+                continue;
+            }
+
+            try
+            {
+                var moved = files.Move(item.Path, target);
+                logger.LogInformation("Moved {Path} to {Folder} from the history page (batch)", item.Path, folder);
+                outcomes.Add(new BatchFileOutcome(item.Path, moved, HistoryChange.Done));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not move {Path} to {Folder}", item.Path, folder);
+                outcomes.Add(new BatchFileOutcome(item.Path, item.Path, HistoryChange.Failed));
+            }
+        }
+        return new BatchResult(outcomes);
+    }
+
+    /// <summary>
+    /// Moves every file that a batch moved back to where it was. A file that cannot be moved back is reported and
+    /// does not stop the others.
+    /// </summary>
+    /// <param name="batch">The result of <see cref="MoveMany"/>.</param>
+    /// <returns>One outcome per file that had been moved; <c>From</c> is where the file was found and <c>To</c> where it went.</returns>
+    public BatchResult UndoBatch(BatchResult batch)
+    {
+        var outcomes = new List<BatchFileOutcome>();
+        foreach (var done in batch.Files.Where(f => f.Result == HistoryChange.Done))
+        {
+            if (!File.Exists(done.To))
+            {
+                outcomes.Add(new BatchFileOutcome(done.To, done.From, HistoryChange.Missing));
+                continue;
+            }
+
+            try
+            {
+                var back = files.Move(done.To, done.From);
+                logger.LogInformation("Moved {Path} back to {Target} (batch undo)", done.To, back);
+                outcomes.Add(new BatchFileOutcome(done.To, back, HistoryChange.Done));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logger.LogWarning(ex, "Could not move {Path} back", done.To);
+                outcomes.Add(new BatchFileOutcome(done.To, done.To, HistoryChange.Failed));
+            }
+        }
+        return new BatchResult(outcomes);
     }
 
     private Task RecordUndoneAsync(SortRecord latest, string path, CancellationToken ct) => log.RecordAsync(

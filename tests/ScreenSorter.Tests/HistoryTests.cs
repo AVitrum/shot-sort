@@ -207,6 +207,123 @@ public sealed class DecisionHistoryTests : IDisposable
         Assert.True(File.Exists(sorted));
     }
 
+    [Fact]
+    public async Task MoveMany_MovesEveryFileIntoTheFolder()
+    {
+        var (_, a, _) = await SortedFile("a.png", seed: 1);
+        var (_, b, _) = await SortedFile("b.png", seed: 2);
+        var folder = Path.Combine(_temp.Path, "Other");
+        var items = await _history.ListAsync(10, CancellationToken.None);
+
+        var result = _history.MoveMany(items, folder);
+
+        Assert.Equal(2, result.Moved);
+        Assert.Empty(result.Failures);
+        Assert.True(File.Exists(Path.Combine(folder, "a.png")));
+        Assert.True(File.Exists(Path.Combine(folder, "b.png")));
+        Assert.False(File.Exists(a));
+        Assert.False(File.Exists(b));
+    }
+
+    [Fact]
+    public async Task MoveMany_OneFileLockedAndOneMissing_RestStillMoveAndFailuresAreReported()
+    {
+        var (_, locked, _) = await SortedFile("locked.png", seed: 1);
+        var (_, gone, _) = await SortedFile("gone.png", seed: 2);
+        await SortedFile("fine.png", seed: 3);
+        var items = await _history.ListAsync(10, CancellationToken.None);
+        File.Delete(gone);
+        var folder = Path.Combine(_temp.Path, "Other");
+
+        BatchResult result;
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            result = _history.MoveMany(items, folder);
+
+        Assert.Equal(1, result.Moved);
+        Assert.True(File.Exists(Path.Combine(folder, "fine.png")));
+        Assert.True(File.Exists(locked));
+        Assert.Equal(HistoryChange.Failed, result.Failures.Single(f => f.FileName == "locked.png").Result);
+        Assert.Equal(HistoryChange.Missing, result.Failures.Single(f => f.FileName == "gone.png").Result);
+        var message = HistoryView.BatchMessage(result, undo: false);
+        Assert.Contains("Moved 1 of 3", message);
+        Assert.Contains("locked.png", message);
+        Assert.Contains("gone.png", message);
+    }
+
+    [Fact]
+    public async Task MoveMany_RefusesTheRoot()
+    {
+        var (_, sorted, _) = await SortedFile();
+
+        var result = _history.MoveMany([await Single()], _temp.Path);
+
+        Assert.Equal(0, result.Moved);
+        Assert.Equal(HistoryChange.NotAllowed, Assert.Single(result.Files).Result);
+        Assert.True(File.Exists(sorted));
+    }
+
+    [Fact]
+    public async Task UndoBatch_PutsEveryMovedFileBack_WithOneCall()
+    {
+        var (_, a, _) = await SortedFile("a.png", seed: 1);
+        var (_, b, _) = await SortedFile("b.png", seed: 2);
+        var batch = _history.MoveMany(await _history.ListAsync(10, CancellationToken.None), Path.Combine(_temp.Path, "Other"));
+
+        var undone = _history.UndoBatch(batch);
+
+        Assert.Equal(2, undone.Moved);
+        Assert.True(File.Exists(a));
+        Assert.True(File.Exists(b));
+        Assert.False(File.Exists(Path.Combine(_temp.Path, "Other", "a.png")));
+        Assert.Equal("Moved back 2 screenshots.", HistoryView.BatchMessage(undone, undo: true));
+    }
+
+    [Fact]
+    public async Task UndoBatch_AFileThatCannotMoveBack_IsReportedAndTheRestReturn()
+    {
+        var (_, a, _) = await SortedFile("a.png", seed: 1);
+        var (_, b, _) = await SortedFile("b.png", seed: 2);
+        var folder = Path.Combine(_temp.Path, "Other");
+        var batch = _history.MoveMany(await _history.ListAsync(10, CancellationToken.None), folder);
+
+        BatchResult undone;
+        using (new FileStream(Path.Combine(folder, "a.png"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            undone = _history.UndoBatch(batch);
+
+        Assert.Equal(1, undone.Moved);
+        Assert.Equal(HistoryChange.Failed, Assert.Single(undone.Failures).Result);
+        Assert.True(File.Exists(b));
+        Assert.False(File.Exists(a));
+    }
+
+    [Fact]
+    public async Task UndoBatch_IgnoresFilesTheBatchDidNotMove()
+    {
+        await SortedFile();
+        var batch = _history.MoveMany([await Single()], _temp.Path);
+
+        Assert.Empty(_history.UndoBatch(batch).Files);
+    }
+
+    [Fact]
+    public async Task UndoOfASingleMove_StillWorksAfterABatchOnOtherFiles()
+    {
+        var (original, _, _) = await SortedFile("a.png", seed: 1);
+        await SortedFile("b.png", seed: 2);
+        var items = await _history.ListAsync(10, CancellationToken.None);
+        _history.MoveMany([items.Single(i => i.FileName == "b.png")], Path.Combine(_temp.Path, "Other"));
+
+        Assert.Equal(HistoryChange.Done, await _history.UndoAsync(items.Single(i => i.FileName == "a.png"), CancellationToken.None));
+        Assert.True(File.Exists(original));
+    }
+
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(1, "")]
+    [InlineData(3, "3 screenshots selected. Move to puts them all in one folder.")]
+    public void SelectionSummary_AppearsOnlyForSeveralRows(int count, string text) =>
+        Assert.Equal(text, HistoryView.SelectionSummary(count));
+
     [Theory]
     [InlineData(DecisionStage.Rule, "A rule sends the focused app to this folder.")]
     [InlineData(DecisionStage.Example, "It looks like examples you taught it (0.90 similar).")]

@@ -89,15 +89,21 @@
                     <TextBlock DockPanel.Dock="Left" Text="Search" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <TextBox x:Name="HistorySearch" TextChanged="OnHistorySearchChanged" AutomationProperties.Name="Search by file or folder" />
                 </DockPanel>
-                <TextBlock x:Name="ReviewCount" DockPanel.Dock="Top" Style="{StaticResource Hint}" Margin="0,0,0,8" Visibility="Collapsed"
-                           AutomationProperties.LiveSetting="Polite" />
+                <DockPanel x:Name="ReviewBar" DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="Collapsed">
+                    <Button DockPanel.Dock="Right" Content="Select all" Click="OnSelectAll" MinWidth="88" Margin="8,0,0,0"
+                            AutomationProperties.Name="Select all" />
+                    <Button x:Name="UndoBatchButton" DockPanel.Dock="Right" Content="Undo batch move" Click="OnUndoBatch" Margin="8,0,0,0"
+                            Visibility="Collapsed" AutomationProperties.Name="Undo batch move" />
+                    <TextBlock x:Name="ReviewCount" Style="{StaticResource Hint}" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                </DockPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <DataGrid x:Name="HistoryGrid" AutoGenerateColumns="False" HeadersVisibility="Column" GridLinesVisibility="Horizontal"
-                              IsReadOnly="True" SelectionMode="Single" CanUserAddRows="False" EnableRowVirtualization="True"
+                              IsReadOnly="True" SelectionMode="Extended" CanUserAddRows="False" EnableRowVirtualization="True"
                               SelectionChanged="OnHistorySelectionChanged" AutomationProperties.Name="Screenshots">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="When" Binding="{Binding When, StringFormat={}{0:yyyy-MM-dd HH:mm}}" Width="118" />
