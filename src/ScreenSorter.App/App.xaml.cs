@@ -66,20 +66,7 @@ public partial class App : Application
         try
         {
             ScreenshotsFolder.PublishEnvironmentVariable();
-            // Content root = exe folder: at login the working directory is not the app folder.
-            var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
-            {
-                Args = e.Args,
-                ContentRootPath = AppContext.BaseDirectory,
-            });
-            var settingsProblem = UserSettingsFile.Apply(builder.Configuration, AppContext.BaseDirectory);
-            var paths = builder.Configuration.GetSection(PathsOptions.Section).Get<PathsOptions>() ?? new PathsOptions();
-            builder.Logging.ClearProviders();
-            builder.Logging.AddProvider(new FileLoggerProvider(PathsOptions.Expand(paths.LogFolder)));
-            builder.Logging.AddDebug();
-            builder.Services.AddScreenSorter(builder.Configuration);
-            builder.Services.AddSingleton<TrayIcon>();
-
+            var (builder, settingsProblem, paths) = CreateHostBuilder(e.Args);
             _host = builder.Build();
             if (settingsProblem is not null)
                 _host.Services.GetRequiredService<ILogger<App>>().LogWarning("{Problem}", settingsProblem);
@@ -115,6 +102,34 @@ public partial class App : Application
                 MessageBoxButton.OK, MessageBoxImage.Error);
             await ExitAsync(restart: false);
         }
+    }
+
+    /// <summary>
+    /// Runs on the host builder after the app's own services are registered and before the host is built;
+    /// tests set it to replace services or configuration. Null in the shipped app.
+    /// </summary>
+    internal static Action<HostApplicationBuilder>? ConfigureHost { get; set; }
+
+    /// <summary>Builds the host builder as the app starts it, then lets <see cref="ConfigureHost"/> adjust it.</summary>
+    /// <param name="args">Command-line arguments; <c>--Section:Key=value</c> overrides configuration.</param>
+    /// <returns>The builder, a problem found in the user's settings file (or null), and the configured paths.</returns>
+    internal static (HostApplicationBuilder Builder, string? SettingsProblem, PathsOptions Paths) CreateHostBuilder(string[] args)
+    {
+        // Content root = exe folder: at login the working directory is not the app folder.
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings
+        {
+            Args = args,
+            ContentRootPath = AppContext.BaseDirectory,
+        });
+        var settingsProblem = UserSettingsFile.Apply(builder.Configuration, AppContext.BaseDirectory);
+        var paths = builder.Configuration.GetSection(PathsOptions.Section).Get<PathsOptions>() ?? new PathsOptions();
+        builder.Logging.ClearProviders();
+        builder.Logging.AddProvider(new FileLoggerProvider(PathsOptions.Expand(paths.LogFolder)));
+        builder.Logging.AddDebug();
+        builder.Services.AddScreenSorter(builder.Configuration);
+        builder.Services.AddSingleton<TrayIcon>();
+        ConfigureHost?.Invoke(builder);
+        return (builder, settingsProblem, paths);
     }
 
     // The palette goes last: the Fluent theme is merged into the application resources too, and the last dictionary wins.

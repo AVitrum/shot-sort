@@ -114,6 +114,7 @@ public static class ServiceCollectionExtensions
         // Focus tracking must be running before intake sorts the first new file.
         services.AddHostedService<WindowsFocusTracker>();
         services.AddHostedService(sp => sp.GetRequiredService<ClipModelFile>());
+        services.AddSingleton<IFolderWatcherFactory, FileSystemFolderWatcherFactory>();
         services.AddHostedService<IntakeService>();
         services.AddHostedService<VisionWorker>();
         services.AddHostedService<CorrectionWatcher>();
