@@ -37,6 +37,9 @@ public partial class ActivityWindow : Window
     private IReadOnlyList<HistoryItem> _items = [];
     private int _previewRequest;
 
+    // The newest batch move, kept so one click can undo it; it is gone once the window closes.
+    private BatchResult? _lastBatch;
+
     /// <summary>Creates the window and follows the status monitor until it closes.</summary>
     /// <param name="monitor">Source of the status page.</param>
     /// <param name="history">Source of the history page.</param>
@@ -168,7 +171,7 @@ public partial class ActivityWindow : Window
 
         var inReview = kind == HistoryKind.NeedsReview;
         RowMoveColumn.Visibility = inReview ? Visibility.Visible : Visibility.Collapsed;
-        ReviewCount.Visibility = inReview ? Visibility.Visible : Visibility.Collapsed;
+        ReviewBar.Visibility = inReview ? Visibility.Visible : Visibility.Collapsed;
         var waiting = HistoryView.CountInReview(_items, _reviewFolder);
         ReviewCount.Text = waiting == 0
             ? "Nothing is waiting for review."
@@ -179,20 +182,23 @@ public partial class ActivityWindow : Window
     {
         if (sender is not Button { DataContext: HistoryItem item } button)
             return;
-        HistoryGrid.SelectedItem = item;
+        // A row that is part of the selection moves with the rest; any other row is a single move.
+        if (!HistoryGrid.SelectedItems.Contains(item))
+            HistoryGrid.SelectedItem = item;
+        var chosen = HistoryGrid.SelectedItems.OfType<HistoryItem>().ToList();
 
         var menu = new ContextMenu { PlacementTarget = button, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
         foreach (var folder in HistoryView.TargetFolders(_sortedRoot, _reviewFolder))
         {
             var target = folder;
             var entry = new MenuItem { Header = Path.GetFileName(target) };
-            entry.Click += async (_, _) => await MoveAsync(item, target);
+            entry.Click += async (_, _) => await MoveSelectedAsync(chosen, target);
             menu.Items.Add(entry);
         }
         if (menu.Items.Count > 0)
             menu.Items.Add(new Separator());
         var other = new MenuItem { Header = "Other folder..." };
-        other.Click += async (_, _) => await ChooseFolderAndMoveAsync(item);
+        other.Click += async (_, _) => await ChooseFolderAndMoveAsync(chosen);
         menu.Items.Add(other);
         menu.IsOpen = true;
     }
@@ -213,7 +219,7 @@ public partial class ActivityWindow : Window
 
     private void OnHistorySelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        HistoryMessage.Text = "";
+        HistoryMessage.Text = HistoryView.SelectionSummary(HistoryGrid.SelectedItems.Count);
         if (HistoryGrid.SelectedItem is not HistoryItem item)
         {
             HistoryDetails.Visibility = Visibility.Collapsed;
@@ -276,15 +282,60 @@ public partial class ActivityWindow : Window
 
     private async void OnMoveTo(object sender, RoutedEventArgs e)
     {
-        if (HistoryGrid.SelectedItem is HistoryItem item)
-            await ChooseFolderAndMoveAsync(item);
+        var chosen = HistoryGrid.SelectedItems.OfType<HistoryItem>().ToList();
+        if (chosen.Count > 0)
+            await ChooseFolderAndMoveAsync(chosen);
     }
 
-    private async Task ChooseFolderAndMoveAsync(HistoryItem item)
+    private void OnSelectAll(object sender, RoutedEventArgs e) => HistoryGrid.SelectAll();
+
+    private async Task ChooseFolderAndMoveAsync(IReadOnlyList<HistoryItem> chosen)
     {
         var dialog = new OpenFolderDialog { Title = "Move the screenshot to", InitialDirectory = _sortedRoot };
         if (dialog.ShowDialog(this) == true)
-            await MoveAsync(item, dialog.FolderName);
+            await MoveSelectedAsync(chosen, dialog.FolderName);
+    }
+
+    private async Task MoveSelectedAsync(IReadOnlyList<HistoryItem> chosen, string folder)
+    {
+        if (chosen.Count == 1)
+        {
+            await MoveAsync(chosen[0], folder);
+            return;
+        }
+
+        var result = _history.MoveMany(chosen, folder);
+        _lastBatch = result.Moved > 0 ? result : null;
+        await LoadHistoryAsync();
+        UndoBatchButton.Visibility = _lastBatch is null ? Visibility.Collapsed : Visibility.Visible;
+        HistoryMessage.Text = HistoryView.BatchMessage(result, undo: false);
+        if (result.Moved > 0)
+            ReloadAfterLearning();
+    }
+
+    private async void OnUndoBatch(object sender, RoutedEventArgs e)
+    {
+        if (_lastBatch is null)
+            return;
+        var result = _history.UndoBatch(_lastBatch);
+        // Files that failed to move back stay where they are; the batch is over either way.
+        _lastBatch = null;
+        UndoBatchButton.Visibility = Visibility.Collapsed;
+        await LoadHistoryAsync();
+        HistoryMessage.Text = HistoryView.BatchMessage(result, undo: true);
+        ReloadAfterLearning();
+    }
+
+    private void ReloadAfterLearning()
+    {
+        // The log changes only when the watcher has learned from the move.
+        var timer = new DispatcherTimer { Interval = _learningDelay };
+        timer.Tick += async (_, _) =>
+        {
+            timer.Stop();
+            await LoadHistoryAsync();
+        };
+        timer.Start();
     }
 
     private async Task MoveAsync(HistoryItem item, string folder)
